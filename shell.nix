@@ -18,6 +18,7 @@ pkgs.mkShell {
     openssl
     ffmpeg
     pipewire # --with-pipewire backend (libpipewire-0.3)
+    avahi
     gcc
     gnumake
     python3
