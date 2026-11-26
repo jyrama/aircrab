@@ -22,6 +22,9 @@ pkgs.mkShell {
     gnumake
     python3
     proot
+    # Rust toolchain for the rust/ workspace (aircrab-cli staticlib)
+    cargo
+    rustc
     # AirPlay 2 (--with-airplay-2) deps, per nixpkgs' shairport-sync package.nix
     libplist
     libplist.bin

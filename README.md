@@ -19,7 +19,7 @@ in-process statime-based PTP client inside the Rust shairport-sync.
 | `abi/` | Canonical shm ABI header (SMI v11) + consistency/layout checks. ABI changes bump `NQPTP_SHM_STRUCTURES_VERSION` and update all copies. |
 | `nqptp/` | Legacy C tree + `harness/` (shm/control-port tests; `--ptp-ports=E,G` for unprivileged runs). |
 | `shairport-sync/` | Legacy C tree + `tests/golden_cli/` (CLI matrix `matrix.txt`, `harness.sh`, goldplate cases `goldplate.d/`). |
-| `rust/` | Cargo workspace for the ported Rust code (lands with the first crate, milestone 1). |
+| `rust/` | Cargo workspace for the ported Rust code. `aircrab-cli` is a clap-based CLI parser built as a staticlib and linked into the shairport-sync build (`shairport-sync/aircrab_bridge.c`, `aircrab_parse_options()` seam in `parse_options()`). |
 | `shell.nix` | Dev shell with all build deps; nixpkgs pinned by lon (`lon.nix`/`lon.lock`, SRI; `LON_OVERRIDE_nixpkgs` for local overrides). |
 | `ci/` | `build-and-smoke.sh` — one-shot build of both trees + CLI smoke test; `smoke-run.sh` — boots nqptp + shairport-sync in CI and runs the smoke machine checks (same steps as CI). |
 | `smoke/` | AirPlay 2 smoketest: `airplay-smoke.sh` (machine checks + manual Apple-device steps in its header) + `airplay.conf` (Pi test instance, pipewire) + `airplay-ci.conf` (CI instance, dummy backend). |
