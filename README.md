@@ -21,8 +21,8 @@ in-process statime-based PTP client inside the Rust shairport-sync.
 | `shairport-sync/` | Legacy C tree + `tests/golden_cli/` (CLI matrix `matrix.txt`, `harness.sh`, goldplate cases `goldplate.d/`). |
 | `rust/` | Cargo workspace for the ported Rust code. |
 | `shell.nix` | Dev shell with all build deps; nixpkgs pinned by lon (`lon.nix`/`lon.lock`, SRI; `LON_OVERRIDE_nixpkgs` for local overrides). |
-| `ci/` | `build-and-smoke.sh` — one-shot build of both trees + CLI smoke test (same as CI). |
-| `smoke/` | AirPlay 2 smoketest against a real Apple device: `airplay-smoke.sh` (machine checks + manual steps in its header) + `airplay.conf` (isolated test instance). |
+| `ci/` | `build-and-smoke.sh` — one-shot build of both trees + CLI smoke test; `smoke-run.sh` — boots nqptp + shairport-sync in CI and runs the smoke machine checks (same steps as CI). |
+| `smoke/` | AirPlay 2 smoketest: `airplay-smoke.sh` (machine checks + manual Apple-device steps in its header) + `airplay.conf` (Pi test instance, pipewire) + `airplay-ci.conf` (CI instance, dummy backend). |
 | `.github/workflows/` | `ci.yml` (tests/builds); `lon-update.yml` (pin bot, on the lon branch). |
 
 ## Branches
@@ -93,7 +93,7 @@ the same matrix into `golden/` — handy locally, not used by CI.
 | Job | What it does |
 | --- | --- |
 | `harness` | ABI checks + nqptp harness — no Nix needed. |
-| `shairport-build` | `nix-shell --run ./ci/build-and-smoke.sh`, then the goldplate suite once expectations are committed. |
+| `shairport-build` | `nix-shell --run ./ci/build-and-smoke.sh`, then `nix-shell --run ./ci/smoke-run.sh` (boots nqptp + shairport-sync and runs `smoke/airplay-smoke.sh` machine checks), then the goldplate suite once expectations are committed. |
 
 Details (Lix install method, substituters, why there is no Actions cache, pinning) live in
 `shell.nix` and the workflow files themselves.

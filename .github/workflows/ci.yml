@@ -55,6 +55,10 @@ jobs:
       # files are missing. Builds fetch from cache.lix.systems instead (reliable).
       - name: Build with nix-shell (root shell.nix) and smoke-test the CLI
         run: nix-shell --run ./ci/build-and-smoke.sh
+      # Boot nqptp + shairport-sync (dummy backend, high ports) in the nix shell
+      # and run the smoke machine checks -- runs on every push.
+      - name: AirPlay smoke startup checks (ci/smoke-run.sh)
+        run: nix-shell --run ./ci/smoke-run.sh
       - name: Golden CLI tests via goldplate (once expectations are captured on the reference machine)
         run: |
           d=shairport-sync/tests/golden_cli/goldplate.d
