@@ -40,11 +40,9 @@ jobs:
             experimental-features = nix-command flakes
             substituters = https://cache.lix.systems https://cache.nixos.org
             trusted-public-keys = cache.lix.systems:aBnZUw8zA7H35Cz2RyKFVs3H4PlGTLawyY5KRbvJR8o= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
-      - name: Restore and save Nix store
-        uses: nix-community/cache-nix-action@v7
-        with:
-          primary-key: lix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('shell.nix') }}
-          restore-prefixes-first-match: lix-${{ runner.os }}-${{ runner.arch }}-
+      # No /nix store cache: cache-nix-action restores corrupt hardlinked files
+      # (/nix/store/.links), leaving the Lix store DB claiming paths are valid while
+      # files are missing. Builds fetch from cache.lix.systems instead (reliable).
       - name: Build with nix-shell (root shell.nix) and smoke-test the CLI
         run: nix-shell --run ./ci/build-and-smoke.sh
       - name: Golden CLI tests via goldplate (once expectations are captured on the reference machine)
