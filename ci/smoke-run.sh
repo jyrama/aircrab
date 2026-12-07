@@ -11,9 +11,17 @@ cd "$(dirname "$0")/.."
 nqptp_log=/tmp/aircrab-nqptp.log
 ss_log=/tmp/aircrab-shairport.log
 
+# Hermetic mDNS: the external-mdns backend execs avahi-publish-service, which
+# does not exist on the runner (its child would die with a "fatal error" log
+# line). Give it a no-op stub -- same trick as the hermetic proot goldens.
+fakebin=/tmp/aircrab-fakebin
+mkdir -p "$fakebin"
+printf '#!/bin/sh\nexit 0\n' >"$fakebin/avahi-publish-service"
+chmod +x "$fakebin/avahi-publish-service"
+
 ./build-ci/nqptp/nqptp --ptp-ports=55319,55320 >"$nqptp_log" 2>&1 &
 nqptp_pid=$!
-./build-ci/shairport-sync/shairport-sync -c smoke/airplay-ci.conf >"$ss_log" 2>&1 &
+PATH="$fakebin:$PATH" ./build-ci/shairport-sync/shairport-sync -c smoke/airplay-ci.conf >"$ss_log" 2>&1 &
 ss_pid=$!
 cleanup() { kill "$ss_pid" "$nqptp_pid" 2>/dev/null; wait 2>/dev/null; }
 trap cleanup EXIT
