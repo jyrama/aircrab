@@ -20,9 +20,9 @@ in-process statime-based PTP client inside the Rust shairport-sync.
 | `nqptp/` | Legacy C tree + `harness/` (shm/control-port tests; `--ptp-ports=E,G` for unprivileged runs). |
 | `shairport-sync/` | Legacy C tree + `tests/golden_cli/` (CLI matrix `matrix.txt`, `harness.sh`, goldplate cases `goldplate.d/`). |
 | `rust/` | Cargo workspace for the ported Rust code. |
-| `shell.nix` | Dev shell with all build deps; nixpkgs pinned by rev (the lon branch uses `lon.nix`/`lon.lock` instead). |
+| `shell.nix` | Dev shell with all build deps; nixpkgs pinned by lon (`lon.nix`/`lon.lock`, SRI; `LON_OVERRIDE_nixpkgs` for local overrides). |
 | `ci/` | `build-and-smoke.sh` — one-shot build of both trees + CLI smoke test (same as CI). |
-| `.github/workflows/` | `ci.yml` (tests/builds); `lon-update.yml` (pin bot, lon branch). |
+| `.github/workflows/` | `ci.yml` (tests/builds); `lon-update.yml` (pin bot, on the lon branch). |
 
 ## Branches
 
@@ -85,7 +85,7 @@ the same matrix into `golden/` — handy locally, not used by CI.
 ## CI
 
 `.github/workflows/ci.yml` (PR [#1](https://github.com/jyrama/aircrab/pull/1)) runs on pushes to
-`main`/`vibe/**` and PRs, on `ubuntu-24.04` and `ubuntu-24.04-arm`:
+`main`/`vibe/**` and PRs, on `ubuntu-26.04` and `ubuntu-26.04-arm`:
 
 | Job | What it does |
 | --- | --- |
