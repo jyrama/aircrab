@@ -17,6 +17,7 @@ pkgs.mkShell {
     libconfig
     openssl
     ffmpeg
+    pipewire # --with-pipewire backend (libpipewire-0.3)
     gcc
     gnumake
     python3

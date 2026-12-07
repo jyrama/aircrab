@@ -43,20 +43,25 @@ else
   echo "skip  avahi-browse not installed; check discovery on the Apple device instead"
 fi
 
-# 3. RTSP OPTIONS + GET /info. The control port speaks RTSP, not HTTP: the
-#    status line is "RTSP/1.0 200 OK", which curl in http:// mode cannot parse
-#    (reports http_code 000 and drops the body), so probe with rtsp:// URLs.
-if command -v curl >/dev/null 2>&1; then
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --rtsp-request OPTIONS "rtsp://$host:$port/" || echo 000)
-  if [ "$code" = "200" ]; then ok "RTSP OPTIONS -> 200"; else fail "RTSP OPTIONS -> $code"; fi
-  info=$(curl -s --max-time 5 --rtsp-request GET "rtsp://$host:$port/info" || true)
-  case "$info" in
-    *deviceid*) ok "RTSP GET /info returns device info" ;;
-    *) fail "RTSP GET /info did not return device info" ;;
-  esac
-else
-  echo "skip  curl not installed"
-fi
+# 3. RTSP OPTIONS + GET /info, spoken as raw RTSP over /dev/tcp. The control
+#    port speaks RTSP, not HTTP (status line "RTSP/1.0 200 OK"), and a minimal
+#    system's curl may be built without RTSP support -- so send the request
+#    ourselves and read whatever comes back (2s cap per request).
+rtsp_probe() { # method path -> stdout: the full response, CRs stripped
+  ( exec 3<>"/dev/tcp/$host/$port" 2>/dev/null || exit 1
+    printf '%s %s RTSP/1.0\r\nCSeq: 1\r\n\r\n' "$1" "$2" >&3
+    timeout 2 cat <&3 ) 2>/dev/null | tr -d '\r'
+}
+resp=$(rtsp_probe OPTIONS '*')
+case "$resp" in
+  "RTSP/1.0 200"*) ok "RTSP OPTIONS -> 200" ;;
+  *) fail "RTSP OPTIONS -> $(printf '%s\n' "$resp" | head -1)" ;;
+esac
+resp=$(rtsp_probe GET /info)
+case "$resp" in
+  *deviceid*) ok "RTSP GET /info returns device info" ;;
+  *) fail "RTSP GET /info did not return device info" ;;
+esac
 
 # 4. nqptp running with its shm interface (AirPlay 2 timing -- required)
 if pgrep -x nqptp >/dev/null 2>&1 || ls /dev/shm/nqptp* >/dev/null 2>&1; then
