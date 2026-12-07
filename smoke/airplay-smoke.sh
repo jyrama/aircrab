@@ -43,14 +43,16 @@ else
   echo "skip  avahi-browse not installed; check discovery on the Apple device instead"
 fi
 
-# 3. RTSP OPTIONS
+# 3. RTSP OPTIONS + GET /info. The control port speaks RTSP, not HTTP: the
+#    status line is "RTSP/1.0 200 OK", which curl in http:// mode cannot parse
+#    (reports http_code 000 and drops the body), so probe with rtsp:// URLs.
 if command -v curl >/dev/null 2>&1; then
-  code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "http://$host:$port/" || echo 000)
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 --rtsp-request OPTIONS "rtsp://$host:$port/" || echo 000)
   if [ "$code" = "200" ]; then ok "RTSP OPTIONS -> 200"; else fail "RTSP OPTIONS -> $code"; fi
-  info=$(curl -s "http://$host:$port/info" || true)
+  info=$(curl -s --max-time 5 --rtsp-request GET "rtsp://$host:$port/info" || true)
   case "$info" in
-    *deviceid*) ok "GET /info returns device info" ;;
-    *) fail "GET /info did not return device info" ;;
+    *deviceid*) ok "RTSP GET /info returns device info" ;;
+    *) fail "RTSP GET /info did not return device info" ;;
   esac
 else
   echo "skip  curl not installed"
