@@ -21,9 +21,13 @@ pkgs.mkShell {
     gnumake
     python3
     proot
+    # AirPlay 2 (--with-airplay-2) deps, per nixpkgs' shairport-sync package.nix
     libplist
+    libplist.bin
     libsodium
-    xxd
+    libgcrypt
+    libuuid
+    unixtools.xxd
     haskellPackages.goldplate
   ];
 }
