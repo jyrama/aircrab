@@ -78,22 +78,16 @@ cd shairport-sync/tests/golden_cli
 ./harness.sh capture
 ./harness.sh check
 
-# shairport-sync: goldplate golden tests (same matrix, TAP output, for CI)
-cd shairport-sync/tests/golden_cli
-./gen-goldplate.sh                                # writes goldplate.d/<case>.goldplate (committed)
-# Build with EXACTLY the CI flags and layout (feature strings and __FILE__ paths are
-# baked into the binary), then capture expectations ONCE on the reference machine:
-cd ../.. && nix-shell --run ./ci/build-and-smoke.sh && cd shairport-sync/tests/golden_cli
-cp ../../../build-ci/shairport-sync/shairport-sync goldplate.d/shairport-sync-bin
-nix-shell --run 'goldplate --fix goldplate.d'
-# the captured goldplate.d/*.stdout and *.stderr land next to the cases; commit them
-# with a plain 'git add' (only the test binary is gitignored), then:
-nix-shell --run 'goldplate -j4 goldplate.d'       # check (CI runs this automatically)
-# Cases run under proot with a fake root (fakeroot/, see gen-goldplate.sh): the checkout
-# is bound to /aircrab and uname/os-release/devicetree are fixed files, so goldens never
-# leak the capturing machine's paths, hostname, kernel or OS. Live cases use high RTSP
-# ports, a high UDP base, a distinct mDNS name and a /tmp pid dir (configs/live.conf),
-# so they can run while the real daemon is up; they are expected to hit timeout (124).
+# shairport-sync: goldplate golden tests (same matrix, TAP output). Cases run under proot
+# with a fake root (fakeroot/), so goldens never leak machine paths/hostname/kernel/OS.
+# Capture ONCE on the reference machine (must use the CI build so -V/-h match), then check:
+nix-shell --run ./ci/build-and-smoke.sh
+cp build-ci/shairport-sync/shairport-sync shairport-sync/tests/golden_cli/goldplate.d/shairport-sync-bin
+nix-shell --run 'goldplate --fix shairport-sync/tests/golden_cli/goldplate.d'   # capture expectations
+git add shairport-sync/tests/golden_cli/goldplate.d                             # commit the *.stdout/*.stderr
+nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'     # check (36 asserts; CI runs this)
+# only when matrix.txt changes: regenerate the case specs
+shairport-sync/tests/golden_cli/gen-goldplate.sh
 
 # ABI consistency
 ./abi/check-sync.sh
