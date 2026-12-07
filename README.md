@@ -85,21 +85,14 @@ $ ./nqptp/harness/run.sh capture     # first time only
 $ ./nqptp/harness/run.sh check       # after every change
 ```
 
-### shairport-sync golden CLI matrix
+### shairport-sync golden CLI tests (goldplate — what CI runs)
 
-```console
-$ cd shairport-sync/tests/golden_cli
-$ ./harness.sh build                 # default minimal CONFIGURE_FLAGS, matches CI binary
-$ ./harness.sh capture               # capture into golden/ (reference machine)
-$ ./harness.sh check                 # diff against golden/
-```
-
-### goldplate (same matrix, TAP output — what CI runs)
-
-Cases run under **proot with a fake root** (`fakeroot/`): the checkout is bound to `/aircrab`
-and `uname`/`/etc/os-release`/devicetree are fixed files, so goldens never leak the capturing
-machine's paths, hostname, kernel or OS. Capture once (must use the CI build so `-V`/`-h`
-match), then check:
+Same matrix as `matrix.txt`, but as goldplate cases (`goldplate.d/`). Every case runs under
+**proot with a fake root** (`fakeroot/`): the checkout is bound to `/aircrab`, `PATH` is
+prepended with `fakeroot/bin` (fixed `uname`, `avahi-publish-service`, `mDNSPublish`), and
+`/etc/os-release`/devicetree are bound to fixed files — so goldens never leak the capturing
+machine's paths, hostname, kernel, OS or mdns behavior. Capture **once** on the reference
+machine (must use the CI build so `-V`/`-h` match), then check:
 
 ```console
 $ nix-shell --run ./ci/build-and-smoke.sh
@@ -111,6 +104,8 @@ $ nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'   
 
 Regenerate the case specs only when `matrix.txt` changes:
 `shairport-sync/tests/golden_cli/gen-goldplate.sh`.
+(`tests/golden_cli/harness.sh capture|check` is the older plain-diff variant of the same
+matrix into `golden/` — handy locally, not used by CI.)
 
 ### ABI consistency
 

@@ -1,7 +1,7 @@
 >> Display Config Start.
 
 From "uname -a":
- Linux mandariini 7.3.7 #1-NixOS SMP PREEMPT_DYNAMIC @1796039807 x86_64 GNU/Linux
+ Linux aircrab-golden 6.6.0-aircrab #1 SMP PREEMPT_DYNAMIC aarch64 GNU/Linux
 
 From /etc/os-release:
  aircrab-golden (hermetic golden-test environment)

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake mdns publisher for hermetic golden tests (macOS fallback binary name).
+exit 0

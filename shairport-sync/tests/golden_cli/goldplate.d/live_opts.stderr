@@ -48,4 +48,3 @@
 "../../shairport-sync/shairport.c:3562" no special mdns service interface was requested.
 "../../shairport-sync/shairport.c:3565" configuration file name "configs/live.conf" resolves to "/aircrab/configs/live.conf".
 "../../shairport-sync/shairport.c:3621" loudness_enabled is false.
-Failed to create entry group: Not permitted
