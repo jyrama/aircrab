@@ -47,6 +47,8 @@ fi
 #    port speaks RTSP, not HTTP (status line "RTSP/1.0 200 OK"), and a minimal
 #    system's curl may be built without RTSP support -- so send the request
 #    ourselves and read whatever comes back (2s cap per request).
+#    For manual probing, the nix dev shell ships a small RTSP-capable curl:
+#    curl --rtsp-request OPTIONS rtsp://$host:$port/
 rtsp_probe() { # method path -> stdout: the full response, CRs stripped
   ( exec 3<>"/dev/tcp/$host/$port" 2>/dev/null || exit 1
     printf '%s %s RTSP/1.0\r\nCSeq: 1\r\n\r\n' "$1" "$2" >&3
