@@ -7,7 +7,7 @@ From /etc/os-release:
  aircrab-golden (hermetic golden-test environment)
 
 Shairport Sync Version String:
- 5.6.3-FFmpeg-OpenSSL-external_mdns-dummy-stdout-sysconfdir:/usr/local/etc
+ 5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-dummy-stdout-sysconfdir:/usr/local/etc
 
 Command Line:
  /aircrab/goldplate.d/shairport-sync-bin -X -p 55002 -a Harness -o dummy -c configs/live.conf
