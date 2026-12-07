@@ -21,6 +21,9 @@ pkgs.mkShell {
     gnumake
     python3
     proot
+    libplist
+    libsodium
+    xxd
     haskellPackages.goldplate
   ];
 }

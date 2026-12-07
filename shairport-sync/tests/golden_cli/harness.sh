@@ -11,7 +11,7 @@ root=$(CDPATH= cd -- "$here/../.." && pwd)
 mode=${1:-check}
 # must match ci/build-and-smoke.sh exactly: the goldens embed the feature set
 # (version string, backend list in -h) and the mdns backend changes startup behavior
-CONFIGURE_FLAGS=${CONFIGURE_FLAGS:---with-stdout --with-dummy --with-ssl=openssl --with-external-mdns --with-ffmpeg --without-systemd-startup --without-systemv-startup}
+CONFIGURE_FLAGS=${CONFIGURE_FLAGS:---with-stdout --with-dummy --with-ssl=openssl --with-external-mdns --with-ffmpeg --with-airplay-2 --without-systemd-startup --without-systemv-startup}
 TIMEOUT=${TIMEOUT:-8}
 build="$here/build"
 case $mode in

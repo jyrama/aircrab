@@ -52,7 +52,9 @@ covered there is the real Pi build:
 
 ```console
 $ mkdir -p build-ci/shairport-sync-pw && cd build-ci/shairport-sync-pw
-$ ../../shairport-sync/configure --with-pipewire --with-avahi --with-ssl=openssl && make
+$ ../../shairport-sync/configure --with-pipewire --with-avahi --with-ssl=openssl --with-airplay-2 && make
+# note: --with-airplay-2 needs libplist, libsodium, plistutil and xxd (all in shell.nix);
+# AirPlay 1 is deprecated in this port, so always build with AirPlay 2
 ```
 
 ## Test harnesses
