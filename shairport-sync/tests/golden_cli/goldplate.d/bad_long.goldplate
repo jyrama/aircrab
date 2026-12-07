@@ -3,21 +3,9 @@
     "command": "timeout",
     "arguments": [
         "8",
-        "proot",
-        "-b",
-        ".:/aircrab",
-        "-b",
-        "./fakeroot/etc/os-release:/etc/os-release",
-        "-b",
-        "./fakeroot/empty:/sys/firmware/devicetree/base/model",
-        "-w",
-        "/aircrab",
-        "/aircrab/goldplate.d/shairport-sync-bin",
+        "./fakeroot/run.sh",
         "--no-such-option"
     ],
-    "environment": {
-        "PATH": "/aircrab/fakeroot/bin:${PATH}"
-    },
     "asserts": [
         {
             "exit_code": 1

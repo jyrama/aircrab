@@ -10,10 +10,11 @@
 #     so getcwd/realpath in log lines is always /aircrab/...
 #   - /etc/os-release and the ARM devicetree model file are bound to fixed files
 #     from fakeroot/ (all binds are relative, so committed specs have no absolute paths)
-#   - PATH is prepended with /aircrab/fakeroot/bin, so popen'd `uname -a` and the
-#     mdns helper `avahi-publish-service`/`mDNSPublish` resolve to fixed fakes in
-#     fakeroot/bin (binding /bin/uname directly does NOT work: on NixOS the real
-#     uname sits earlier in PATH)
+#   - fakeroot/run.sh puts fakeroot/bin first in PATH *inside* the guest, so popen'd
+#     `uname -a` and the mdns helper `avahi-publish-service`/`mDNSPublish` resolve to
+#     fixed fakes (binding /bin/uname directly does NOT work: on NixOS the real uname
+#     sits earlier in PATH). goldplate's "environment" field cannot do this: its
+#     values are not ${VAR}-spliced and would clobber PATH.
 # Usage:
 #   gen-goldplate.sh                                  # (re)generate goldplate.d
 #   nix-shell --run ./ci/build-and-smoke.sh           # build with the SAME flags as CI
@@ -43,14 +44,7 @@ import json, sys
 path, name, ec, timeout = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 args = sys.argv[5:]
 # proot fake root: fixed view of the checkout + fixed system-info files
-proot = [
-    "proot",
-    "-b", ".:/aircrab",
-    "-b", "./fakeroot/etc/os-release:/etc/os-release",
-    "-b", "./fakeroot/empty:/sys/firmware/devicetree/base/model",
-    "-w", "/aircrab",
-    "/aircrab/goldplate.d/shairport-sync-bin",
-]
+wrapper = ["./fakeroot/run.sh"]
 # Normalize the same nondeterministic bits harness.sh strips: the leading
 # elapsed-time prefix and [HH:MM:SS.mmm] log timestamps (PCRE, multiline).
 post = [
@@ -60,10 +54,7 @@ post = [
 spec = {
     "working_directory": "..",
     "command": "timeout",
-    "arguments": [timeout] + proot + args,
-    # fakeroot/bin first: fake uname / avahi-publish-service win over the host's
-    # (${PATH} is spliced from goldplate's own environment at runtime)
-    "environment": {"PATH": "/aircrab/fakeroot/bin:${PATH}"},
+    "arguments": [timeout] + wrapper + args,
     "asserts": [
         {"exit_code": ec},
         {"stdout": "goldplate.d/%s.stdout" % name, "post_process": post},
