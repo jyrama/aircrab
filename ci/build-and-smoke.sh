@@ -20,3 +20,5 @@ if ./shairport-sync --bogus-option 2>/dev/null; then
   echo "bogus option was accepted" >&2
   exit 1
 fi
+# proot fake-root sanity (the goldplate cases run the binary this way)
+proot -b "$PWD":/aircrab -w /aircrab /aircrab/shairport-sync -V
