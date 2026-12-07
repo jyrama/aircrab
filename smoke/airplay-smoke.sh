@@ -1,0 +1,71 @@
+#!/bin/sh
+# AirPlay smoketest -- machine-checkable half. Run this ON the Pi while a
+# shairport-sync instance built from this repo is running (start it with
+# smoke/airplay.conf for an isolated test instance on port 55000).
+#
+# Usage: ./smoke/airplay-smoke.sh [host] [port]     default: localhost 55000
+#
+# The Apple-device half is manual (a human with an iPhone/Mac):
+#   1. On the Apple device, open Control Center / Music -> AirPlay speaker list.
+#      "aircrab-smoke" must appear (mDNS via avahi).
+#   2. Tap it, play audio -> sound must come out of the Pi's speakers, and the
+#      instance log must show a session (RTSP ANNOUNCE/SETUP/RECORD).
+#   3. Pause/play/volume from the Apple device must work and show in the log.
+#   4. Disconnect -> log shows TEARDOWN and the instance keeps running.
+# AirPlay 2 (grouped playback) additionally needs nqptp running and its shm
+# interface present; classic AirPlay 1 does not.
+set -u
+host=${1:-localhost}
+port=${2:-55000}
+fails=0
+
+ok()   { echo "ok    $1"; }
+fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
+
+# 1. TCP port listening
+if (exec 3<>"/dev/tcp/$host/$port") 2>/dev/null; then
+  ok "RTSP port $port on $host is listening"
+  exec 3>&- 3<&- 2>/dev/null
+else
+  fail "nothing listening on $host:$port"
+fi
+
+# 2. mDNS advertisement visible (avahi)
+if command -v avahi-browse >/dev/null 2>&1; then
+  if avahi-browse -t -r _raop._tcp 2>/dev/null | grep -q "port.*$port"; then
+    ok "_raop._tcp advertised with port $port"
+  else
+    fail "no _raop._tcp service on port $port (avahi-browse)"
+  fi
+else
+  echo "skip  avahi-browse not installed; check discovery on the Apple device instead"
+fi
+
+# 3. RTSP OPTIONS
+if command -v curl >/dev/null 2>&1; then
+  code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "http://$host:$port/" || echo 000)
+  if [ "$code" = "200" ]; then ok "RTSP OPTIONS -> 200"; else fail "RTSP OPTIONS -> $code"; fi
+  info=$(curl -s "http://$host:$port/info" || true)
+  case "$info" in
+    *deviceid*) ok "GET /info returns device info" ;;
+    *) fail "GET /info did not return device info" ;;
+  esac
+else
+  echo "skip  curl not installed"
+fi
+
+# 4. no fatal errors in a recent log, if one was given
+if [ -n "${LOG:-}" ] && [ -f "$LOG" ]; then
+  if grep -q "fatal error" "$LOG"; then
+    fail "log $LOG contains fatal errors:"
+    grep "fatal error" "$LOG" | head -3
+  else
+    ok "no fatal errors in $LOG"
+  fi
+fi
+
+if [ "$fails" -gt 0 ]; then
+  echo "$fails check(s) failed"
+  exit 1
+fi
+echo "all machine checks passed -- now do the Apple-device steps (see header comment)"
