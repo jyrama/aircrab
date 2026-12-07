@@ -22,7 +22,7 @@ in-process statime-based PTP client inside the Rust shairport-sync.
 | `rust/` | Cargo workspace for the ported Rust code. |
 | `shell.nix` | Dev shell with all build deps; nixpkgs pinned by lon (`lon.nix`/`lon.lock`, SRI; `LON_OVERRIDE_nixpkgs` for local overrides). |
 | `ci/` | `build-and-smoke.sh` — one-shot build of both trees + CLI smoke test (same as CI). |
-| `smoke/` | AirPlay smoketest against a real Apple device: `airplay-smoke.sh` (machine checks) + `airplay.conf` (isolated test instance). Full plan in the Knowledge library. |
+| `smoke/` | AirPlay 2 smoketest against a real Apple device: `airplay-smoke.sh` (machine checks + manual steps in its header) + `airplay.conf` (isolated test instance). |
 | `.github/workflows/` | `ci.yml` (tests/builds); `lon-update.yml` (pin bot, on the lon branch). |
 
 ## Branches
