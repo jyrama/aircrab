@@ -9,11 +9,11 @@ let
   # need. Verify with: curl --version   (protocols list must contain rtsp)
   curlRtsp =
     pkgs:
-    pkgs.curlMinimal.override {
+    (pkgs.curlMinimal.override {
       http2Support = false;
       scpSupport = false;
       gssSupport = false;
-    }.overrideAttrs
+    }).overrideAttrs
       (old: {
         configureFlags = (old.configureFlags or [ ]) ++ [
           "--enable-rtsp"
