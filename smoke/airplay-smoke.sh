@@ -5,15 +5,17 @@
 #
 # Usage: ./smoke/airplay-smoke.sh [host] [port]     default: localhost 55000
 #
+# AirPlay 1 (classic) is deprecated -- this smoketest targets AirPlay 2 only, so
+# nqptp MUST be running with its shm interface present before connecting.
+#
 # The Apple-device half is manual (a human with an iPhone/Mac):
 #   1. On the Apple device, open Control Center / Music -> AirPlay speaker list.
 #      "aircrab-smoke" must appear (mDNS via avahi).
-#   2. Tap it, play audio -> sound must come out of the Pi's speakers, and the
-#      instance log must show a session (RTSP ANNOUNCE/SETUP/RECORD).
+#   2. Tap it, pair if asked (PIN is in the instance log), play audio -> sound
+#      must come out of the Pi's speakers, and the log must show an AirPlay 2
+#      session.
 #   3. Pause/play/volume from the Apple device must work and show in the log.
-#   4. Disconnect -> log shows TEARDOWN and the instance keeps running.
-# AirPlay 2 (grouped playback) additionally needs nqptp running and its shm
-# interface present; classic AirPlay 1 does not.
+#   4. Disconnect -> the instance keeps running.
 set -u
 host=${1:-localhost}
 port=${2:-55000}
@@ -54,7 +56,14 @@ else
   echo "skip  curl not installed"
 fi
 
-# 4. no fatal errors in a recent log, if one was given
+# 4. nqptp running with its shm interface (AirPlay 2 timing -- required)
+if pgrep -x nqptp >/dev/null 2>&1 || ls /dev/shm/nqptp* >/dev/null 2>&1; then
+  ok "nqptp running / shm interface present"
+else
+  fail "nqptp not running and no /dev/shm/nqptp* -- AirPlay 2 needs it"
+fi
+
+# 5. no fatal errors in a recent log, if one was given
 if [ -n "${LOG:-}" ] && [ -f "$LOG" ]; then
   if grep -q "fatal error" "$LOG"; then
     fail "log $LOG contains fatal errors:"
