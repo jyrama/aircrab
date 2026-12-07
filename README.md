@@ -19,21 +19,11 @@ in-process statime-based PTP client inside the Rust shairport-sync.
 | `abi/` | Canonical shm ABI header (SMI v11) + consistency/layout checks. ABI changes bump `NQPTP_SHM_STRUCTURES_VERSION` and update all copies. |
 | `nqptp/` | Legacy C tree + `harness/` (shm/control-port tests; `--ptp-ports=E,G` for unprivileged runs). |
 | `shairport-sync/` | Legacy C tree + `tests/golden_cli/` (CLI matrix `matrix.txt`, `harness.sh`, goldplate cases `goldplate.d/`). |
-| `rust/` | Cargo workspace for the ported Rust code. |
+| `rust/` | Cargo workspace for the ported Rust code (lands with the first crate, milestone 1). |
 | `shell.nix` | Dev shell with all build deps; nixpkgs pinned by lon (`lon.nix`/`lon.lock`, SRI; `LON_OVERRIDE_nixpkgs` for local overrides). |
 | `ci/` | `build-and-smoke.sh` — one-shot build of both trees + CLI smoke test; `smoke-run.sh` — boots nqptp + shairport-sync in CI and runs the smoke machine checks (same steps as CI). |
 | `smoke/` | AirPlay 2 smoketest: `airplay-smoke.sh` (machine checks + manual Apple-device steps in its header) + `airplay.conf` (Pi test instance, pipewire) + `airplay-ci.conf` (CI instance, dummy backend). |
-| `.github/workflows/` | `ci.yml` (tests/builds); `lon-update.yml` (pin bot, on the lon branch). |
-
-## Branches
-
-| Branch | PR | Contents |
-| --- | --- | --- |
-| `main` | — | Milestone 0: monorepo, `abi/`, harnesses. |
-| `vibe/ci-workflow-98c226` | [#1](https://github.com/jyrama/aircrab/pull/1) | CI, goldplate wiring, hermetic proot cases, ffmpeg decoder. |
-| `vibe/lon-pin-98c226` | — | lon pinning of nixpkgs + update bot (nixpkgs on `nixos-26.05`). |
-| `vibe/m1-clap-cli-98c226` | — | Milestone 1: clap-based Rust CLI parser behind an `extern "C"` seam. |
-| `vibe/hardening-98c226` | — | ABI compile-time layout lock + PipeWire-only CI build variant. |
+| `.github/workflows/` | `ci.yml` (tests/builds on every push and PR). |
 
 ## Building
 
@@ -79,7 +69,6 @@ $ shairport-sync/tests/golden_cli/gen-goldplate.sh
 
 # ABI consistency
 $ ./abi/check-sync.sh
-$ cc -I abi -fsyntax-only abi/check-layout.c
 ```
 
 `shairport-sync/tests/golden_cli/harness.sh capture|check` is the older plain-diff variant of
@@ -87,8 +76,8 @@ the same matrix into `golden/` — handy locally, not used by CI.
 
 ## CI
 
-`.github/workflows/ci.yml` (PR [#1](https://github.com/jyrama/aircrab/pull/1)) runs on pushes to
-`main`/`vibe/**` and PRs, on `ubuntu-26.04` and `ubuntu-26.04-arm`:
+`.github/workflows/ci.yml` runs on pushes to `main`/`vibe/**` and PRs, on `ubuntu-26.04` and
+`ubuntu-26.04-arm`:
 
 | Job | What it does |
 | --- | --- |
