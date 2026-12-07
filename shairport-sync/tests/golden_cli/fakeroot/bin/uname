@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fixed uname output for hermetic golden tests (bound over /bin/uname and
+# /usr/bin/uname by the proot fake root in gen-goldplate.sh).
+echo "Linux aircrab-golden 6.6.0-aircrab #1 SMP PREEMPT_DYNAMIC aarch64 GNU/Linux"

@@ -3,7 +3,20 @@
     "command": "timeout",
     "arguments": [
         "8",
-        "./goldplate.d/shairport-sync-bin",
+        "proot",
+        "-b",
+        ".:/aircrab",
+        "-b",
+        "./fakeroot/etc/os-release:/etc/os-release",
+        "-b",
+        "./fakeroot/bin/uname:/bin/uname",
+        "-b",
+        "./fakeroot/bin/uname:/usr/bin/uname",
+        "-b",
+        "./fakeroot/empty:/sys/firmware/devicetree/base/model",
+        "-w",
+        "/aircrab",
+        "/aircrab/goldplate.d/shairport-sync-bin",
         "-Z"
     ],
     "asserts": [

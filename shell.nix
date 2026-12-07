@@ -15,6 +15,7 @@ pkgs.mkShell {
     ffmpeg
     gcc
     gnumake
+    proot
     haskellPackages.goldplate
   ];
 }

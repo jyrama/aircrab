@@ -3,9 +3,18 @@
 # goldplate specs are JSON: command + arguments + asserts; expected stdout/stderr
 # live in separate files (goldplate.d/<case>.stdout/.stderr) that 'goldplate --fix'
 # creates on the reference machine.
+#
+# Hermetic execution: every case runs under proot with a fake root so the output
+# cannot leak runtime paths of the capturing machine:
+#   - the checkout dir (goldplate's cwd, ".") is bound to the fixed path /aircrab,
+#     so getcwd/realpath in log lines is always /aircrab/...
+#   - /etc/os-release, /bin/uname, /usr/bin/uname and the ARM devicetree model file
+#     are bound to fixed files from fakeroot/ (all binds are relative, so the
+#     committed .goldplate commands contain no absolute paths)
 # Usage:
 #   gen-goldplate.sh                                  # (re)generate goldplate.d
-#   cp /path/to/built/shairport-sync goldplate.d/shairport-sync-bin
+#   nix-shell --run ./ci/build-and-smoke.sh           # build with the SAME flags as CI
+#   cp build-ci/shairport-sync/shairport-sync goldplate.d/shairport-sync-bin
 #   goldplate --fix goldplate.d                       # capture expectations (reference machine)
 #   goldplate -j4 goldplate.d                         # check (what CI runs once expectations are committed)
 set -eu
@@ -30,6 +39,17 @@ while IFS='|' read -r name args; do
 import json, sys
 path, name, ec, timeout = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 args = sys.argv[5:]
+# proot fake root: fixed view of the checkout + fixed system-info files
+proot = [
+    "proot",
+    "-b", ".:/aircrab",
+    "-b", "./fakeroot/etc/os-release:/etc/os-release",
+    "-b", "./fakeroot/bin/uname:/bin/uname",
+    "-b", "./fakeroot/bin/uname:/usr/bin/uname",
+    "-b", "./fakeroot/empty:/sys/firmware/devicetree/base/model",
+    "-w", "/aircrab",
+    "/aircrab/goldplate.d/shairport-sync-bin",
+]
 # Normalize the same nondeterministic bits harness.sh strips: the leading
 # elapsed-time prefix and [HH:MM:SS.mmm] log timestamps (PCRE, multiline).
 post = [
@@ -39,7 +59,7 @@ post = [
 spec = {
     "working_directory": "..",
     "command": "timeout",
-    "arguments": [timeout, "./goldplate.d/shairport-sync-bin"] + args,
+    "arguments": [timeout] + proot + args,
     "asserts": [
         {"exit_code": ec},
         {"stdout": "goldplate.d/%s.stdout" % name, "post_process": post},
@@ -51,6 +71,7 @@ with open(path, "w") as f:
     f.write("\n")
 PY
 done < "$here/matrix.txt"
-echo "wrote $out/*.goldplate -- put the built binary at $out/shairport-sync-bin, then on the"
-echo "reference machine run: goldplate --fix $out   (captures *.stdout/*.stderr), commit those;"
+echo "wrote $out/*.goldplate -- build with the same flags as CI (nix-shell --run ./ci/build-and-smoke.sh),"
+echo "put the binary at $out/shairport-sync-bin, then on the reference machine run:"
+echo "  goldplate --fix $out   (captures *.stdout/*.stderr), commit those;"
 echo "check with:          goldplate -j4 $out"

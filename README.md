@@ -81,14 +81,19 @@ cd shairport-sync/tests/golden_cli
 # shairport-sync: goldplate golden tests (same matrix, TAP output, for CI)
 cd shairport-sync/tests/golden_cli
 ./gen-goldplate.sh                                # writes goldplate.d/<case>.goldplate (committed)
-cp build/shairport-sync goldplate.d/shairport-sync-bin   # the minimal-flags build, as above
-nix-shell --run 'goldplate --fix goldplate.d'    # capture expectations ONCE on the reference machine
+# Build with EXACTLY the CI flags and layout (feature strings and __FILE__ paths are
+# baked into the binary), then capture expectations ONCE on the reference machine:
+cd ../.. && nix-shell --run ./ci/build-and-smoke.sh && cd shairport-sync/tests/golden_cli
+cp ../../../build-ci/shairport-sync/shairport-sync goldplate.d/shairport-sync-bin
+nix-shell --run 'goldplate --fix goldplate.d'
 # the captured goldplate.d/*.stdout and *.stderr land next to the cases; commit them
 # with a plain 'git add' (only the test binary is gitignored), then:
 nix-shell --run 'goldplate -j4 goldplate.d'       # check (CI runs this automatically)
-# live cases use high RTSP ports, a high UDP base, a distinct mDNS name and a /tmp pid dir
-# (configs/live.conf), so they can run while the real daemon is up; they are expected to
-# hit the timeout (exit 124).
+# Cases run under proot with a fake root (fakeroot/, see gen-goldplate.sh): the checkout
+# is bound to /aircrab and uname/os-release/devicetree are fixed files, so goldens never
+# leak the capturing machine's paths, hostname, kernel or OS. Live cases use high RTSP
+# ports, a high UDP base, a distinct mDNS name and a /tmp pid dir (configs/live.conf),
+# so they can run while the real daemon is up; they are expected to hit timeout (124).
 
 # ABI consistency
 ./abi/check-sync.sh
