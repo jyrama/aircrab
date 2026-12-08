@@ -1,6 +1,6 @@
-//! Build scripting for the nqptp harnesses (Rust, per the project scripting
-//! rules): compiles the C tree / differential harness with cc and drives cargo
-//! for the Rust staticlibs. Invoked by nqptp/harness/run.py.
+//! Build scripting for the nqptp harnesses: compiles the C tree / differential
+//! harness with cc and drives cargo for the Rust staticlibs.
+//! Invoked by nqptp/harness/run.py.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

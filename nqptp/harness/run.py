@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""nqptp harness entry point (Python-only; build steps live in the Rust
-aircrab-build binary, per the project scripting rules).
+"""nqptp harness entry point. Build steps live in the Rust aircrab-build binary.
 
 Modes:
   check       (default) build nqptp from the C tree, run the shm/control harness

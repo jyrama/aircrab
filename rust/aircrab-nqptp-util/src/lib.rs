@@ -53,8 +53,7 @@ pub fn ntoh64(n: u64) -> u64 {
 /// signed-to-unsigned casts and wrapping multiply: the original timers are
 /// not trusted (they misbehave in production), but the port matches them
 /// exactly for now -- the differential harness (nqptp/harness/util_harness.c)
-/// proves equivalence. Revisit when the statime-based PTP endgame replaces
-/// these helpers.
+/// proves equivalence. Revisit when these helpers get replaced.
 pub fn timespec_to_ns(tv_sec: i64, tv_nsec: i64) -> u64 {
     (tv_sec as u64)
         .wrapping_mul(1_000_000_000)
@@ -63,7 +62,7 @@ pub fn timespec_to_ns(tv_sec: i64, tv_nsec: i64) -> u64 {
 
 /// CLOCK_MONOTONIC_RAW time in nanoseconds (C: get_time_now). Same caveat as
 /// timespec_to_ns: verbatim copy of the distrusted original timer path, kept
-/// for equivalence until the statime port lands.
+/// for equivalence.
 pub fn get_time_now() -> u64 {
     let mut tn = TimeSpec {
         tv_sec: 0,
