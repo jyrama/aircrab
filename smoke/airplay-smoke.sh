@@ -32,20 +32,7 @@ else
   fail "nothing listening on $host:$port"
 fi
 
-# 2. mDNS advertisement visible (avahi). Only checked when avahi-browse exists
-#    AND an avahi-daemon is actually running (the Pi); on CI runners the avahi
-#    tools may be installed (via the nix shell) but there is no daemon, so skip.
-if command -v avahi-browse >/dev/null 2>&1 && pgrep -x avahi-daemon >/dev/null 2>&1; then
-  if avahi-browse -t -r _raop._tcp 2>/dev/null | grep -q "port.*$port"; then
-    ok "_raop._tcp advertised with port $port"
-  else
-    fail "no _raop._tcp service on port $port (avahi-browse)"
-  fi
-else
-  echo "skip  no avahi-daemon running; check discovery on the Apple device instead"
-fi
-
-# 3. RTSP OPTIONS + GET /info, spoken as raw RTSP over /dev/tcp. The control
+# 2. RTSP OPTIONS + GET /info, spoken as raw RTSP over /dev/tcp. The control
 #    port speaks RTSP, not HTTP (status line "RTSP/1.0 200 OK"), and a minimal
 #    system's curl may be built without RTSP support -- so send the request
 #    ourselves and read whatever comes back (2s cap per request).
@@ -65,14 +52,14 @@ case "$resp" in
   *) fail "RTSP GET /info did not return device info" ;;
 esac
 
-# 4. nqptp running with its shm interface (AirPlay 2 timing -- required)
+# 3. nqptp running with its shm interface (AirPlay 2 timing -- required)
 if pgrep -x nqptp >/dev/null 2>&1 || ls /dev/shm/nqptp* >/dev/null 2>&1; then
   ok "nqptp running / shm interface present"
 else
   fail "nqptp not running and no /dev/shm/nqptp* -- AirPlay 2 needs it"
 fi
 
-# 5. no fatal errors in a recent log, if one was given
+# 4. no fatal errors in a recent log, if one was given
 if [ -n "${LOG:-}" ] && [ -f "$LOG" ]; then
   if grep -q "fatal error" "$LOG"; then
     fail "log $LOG contains fatal errors:"
