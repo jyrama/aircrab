@@ -52,6 +52,9 @@ wrapper = ["./fakeroot/run.sh"]
 post = [
     {"pattern": r"^[ \t]*[0-9]+\.[0-9]+[ \t]+", "replacement": ""},
     {"pattern": r"\[[ \t]*[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+\]", "replacement": ""},
+    # strip the tracing-subscriber prefix from the Rust logging seam
+    # ("2026-12-08T14:26:22.894522Z  INFO aircrab_util::logging: ")
+    {"pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[ \t]+(TRACE|DEBUG|INFO|WARN|ERROR)[ \t]+\S+:[ \t]+", "replacement": ""},
     # strip source line numbers from debug output ("shairport.c:1234") so the
     # goldens survive refactors that shift line numbers
     {"pattern": r"\.c:[0-9]+", "replacement": ".c:"},
