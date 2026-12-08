@@ -36,6 +36,10 @@ Options:
     -t, --timeout=SECONDS   Go back to idle mode from play mode after a break in communications of this many seconds (default 60). Set to 0 never to exit play mode.
     --tolerance=TOLERANCE   [Deprecated] Allow a synchronization error of TOLERANCE frames (default 88) before trying to correct it.
     --logOutputLevel        Log the output level setting -- a debugging option, useful for determining the optimum maximum volume.
+    --nqptp-shared-memory-interface-name=NAME
+                            Use the nqptp shared memory interface called NAME. Default is "/nqptp".
+                            An advanced setting, needed only when running more than one AirPlay 2 instance on this machine:
+                            give each instance its own name so that they do not share a clock.
     --log-to-syslog         Send debug and statistics information through syslog
                             If used, this should be the first command line argument.
     -u, --use-stderr        [Deprecated] This setting is not needed -- stderr is now used by default and syslog is selected using --log-to-syslog.
@@ -45,8 +49,11 @@ Available mDNS backends:
     external-dns-sd
 
 Available audio backends:
-    stdout (default)
+    pipewire (default)
+    stdout
     dummy
+
+There are no settings or options for the audio backend "pipewire".
 
 There are no settings or options for the audio backend "stdout".
 
