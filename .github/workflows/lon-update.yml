@@ -1,0 +1,48 @@
+name: lon-update
+
+# Bot workflow from the nikstur/lon README (lon bot github). The initial
+# lon.nix/lon.lock pins already exist on main, so only the bot run is needed.
+# Schedule triggers only fire on the default branch; trigger manually with
+# workflow_dispatch otherwise.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  update:
+    runs-on: ubuntu-26.04
+    env:
+      NIX_PATH: nixpkgs=channel:nixos-unstable
+    steps:
+      - uses: actions/checkout@v4
+      # Lix via the official lix-installer, invoked directly -- no actions/cache anywhere.
+      - name: Install Lix (official lix-installer, multi-user)
+        run: |
+          set -e
+          curl -sSfL -o /tmp/lix-installer "https://install.lix.systems/lix/lix-installer-$(uname -m)-linux"
+          chmod +x /tmp/lix-installer
+          /tmp/lix-installer install --no-confirm
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      - name: Configure nix substituters
+        run: |
+          { cat /etc/nix/nix.conf 2>/dev/null || true
+            printf 'experimental-features = nix-command flakes\n'
+            printf 'substituters = https://cache.lix.systems https://cache.nixos.org\n'
+            printf 'trusted-public-keys = cache.lix.systems:aBnZUw8zA7H35Cz2RyKFVs3H4PlGTLawyY5KRbvJR8o= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=\n'
+          } | sudo tee /etc/nix/nix.conf >/dev/null
+      # lon.nix/lon.lock already exist on main, so this is the plain bot run.
+      - name: Run the lon update bot (opens PRs for available updates)
+        env:
+          LON_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LON_LABELS: "lon,bot"
+          LON_USER_NAME: "lon-bot"
+          LON_USER_EMAIL: "lon-bot@users.noreply.github.com"
+        run: nix shell nixpkgs#lon -c lon bot github
