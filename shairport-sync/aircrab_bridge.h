@@ -6,4 +6,11 @@
    when main() must exit immediately (help/version/parse error). */
 int aircrab_parse_options(int argc, char **argv, int *should_exit);
 
+/* Raw CLI values recorded by the seam, re-applied by parse_options() after the
+   config file is loaded so the command line keeps precedence over the file. */
+extern char *aircrab_cli_raw_name;
+extern int aircrab_cli_port;
+extern int aircrab_cli_port_set;
+extern char *aircrab_cli_output;
+
 #endif

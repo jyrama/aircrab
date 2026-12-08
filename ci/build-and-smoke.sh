@@ -10,6 +10,9 @@ make -j2
 cd ../..
 cd shairport-sync
 autoreconf -i
+# keep generated files newer than their sources so make(1) does not re-run
+# autoheader via the 'missing' script on every VPATH build (flaky timestamp races)
+touch aclocal.m4 configure config.h.in Makefile.in
 cd ..
 mkdir -p build-ci/shairport-sync && cd build-ci/shairport-sync
 ../../shairport-sync/configure --with-stdout --with-dummy --with-pipewire --with-ssl=openssl --with-external-mdns --with-ffmpeg --with-airplay-2 --without-systemd-startup --without-systemv-startup

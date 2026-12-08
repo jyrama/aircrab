@@ -36,11 +36,13 @@ noinst_LIBRARIES =
 # aircrab Rust CLI parser (clap), built with cargo from the monorepo rust/ workspace
 RUST_WORKSPACE = $(top_srcdir)/../rust
 RUST_LIB = $(RUST_WORKSPACE)/target/release/libaircrab_cli.a
-RUST_SOURCES = $(RUST_WORKSPACE)/Cargo.toml \
+# NB: not named *_SOURCES -- automake warns about "defined but no program or
+# library has 'RUST' as canonical name" for such variables.
+RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
   $(RUST_WORKSPACE)/aircrab-cli/Cargo.toml \
   $(RUST_WORKSPACE)/aircrab-cli/src/lib.rs
 
-$(RUST_LIB): $(RUST_SOURCES)
+$(RUST_LIB): $(RUST_SRCS)
 	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-cli
 
 # See below for the flags for the test client program
