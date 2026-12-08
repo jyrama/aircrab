@@ -32,15 +32,17 @@ else
   fail "nothing listening on $host:$port"
 fi
 
-# 2. mDNS advertisement visible (avahi)
-if command -v avahi-browse >/dev/null 2>&1; then
+# 2. mDNS advertisement visible (avahi). Only checked when avahi-browse exists
+#    AND an avahi-daemon is actually running (the Pi); on CI runners the avahi
+#    tools may be installed (via the nix shell) but there is no daemon, so skip.
+if command -v avahi-browse >/dev/null 2>&1 && pgrep -x avahi-daemon >/dev/null 2>&1; then
   if avahi-browse -t -r _raop._tcp 2>/dev/null | grep -q "port.*$port"; then
     ok "_raop._tcp advertised with port $port"
   else
     fail "no _raop._tcp service on port $port (avahi-browse)"
   fi
 else
-  echo "skip  avahi-browse not installed; check discovery on the Apple device instead"
+  echo "skip  no avahi-daemon running; check discovery on the Apple device instead"
 fi
 
 # 3. RTSP OPTIONS + GET /info, spoken as raw RTSP over /dev/tcp. The control
