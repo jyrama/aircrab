@@ -107,6 +107,13 @@ pub extern "C" fn debug_level() -> c_int {
     DEBUG_LEVEL.load(Ordering::SeqCst)
 }
 
+/// For C trees that keep their own debug_init/level setters: keep the lib's
+/// debug-level gating in sync.
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_set_debug_level(level: c_int) {
+    DEBUG_LEVEL.store(level, Ordering::SeqCst);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn get_absolute_time_in_ns() -> u64 {
     let mut tn = TimeSpec {
