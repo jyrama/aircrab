@@ -212,34 +212,6 @@ void _debug(const char *filename, const int linenumber, int level, const char *f
   pthread_setcancelstate(oldState, NULL);
 }
 
-void _inform(const char *filename, const int linenumber, const char *format, ...) {
-  int oldState;
-  pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &oldState);
-  char b[1024];
-  b[0] = 0;
-  char *s;
-  if (debuglev) {
-    pthread_mutex_lock(&debug_timing_lock);
-    uint64_t time_now = debug_get_absolute_time_in_ns();
-    uint64_t time_since_start = time_now - ns_time_at_startup;
-    uint64_t time_since_last_debug_message = time_now - ns_time_at_last_debug_message;
-    ns_time_at_last_debug_message = time_now;
-    pthread_mutex_unlock(&debug_timing_lock);
-    s = generate_preliminary_string(b, sizeof(b), 1.0 * time_since_start / 1000000000,
-                                    1.0 * time_since_last_debug_message / 1000000000, filename,
-                                    linenumber, " ");
-  } else {
-    s = b;
-  }
-  va_list args;
-  va_start(args, format);
-  vsnprintf(s, sizeof(b) - (s - b), format, args);
-  va_end(args);
-  // syslog(LOG_INFO, "%s", b);
-  fprintf(stderr, "%s\n", b);
-  pthread_setcancelstate(oldState, NULL);
-}
-
 void _debug_print_buffer(const char *thefilename, const int linenumber, int level, void *ibuf,
                          size_t buf_len) {
 

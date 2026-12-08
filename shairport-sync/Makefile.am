@@ -28,9 +28,9 @@ bin_PROGRAMS = shairport-sync
 
 # BUILT_SOURCES get built before anything else (?)
 
-BUILT_SOURCES = $(RUST_LIB)
-CLEANFILES = $(RUST_LIB)
-shairport_sync_LDADD = $(RUST_LIB) -ldl -lpthread -lm
+BUILT_SOURCES = $(RUST_LIB) $(UTIL_LOG_LIB)
+CLEANFILES = $(RUST_LIB) $(UTIL_LOG_LIB)
+shairport_sync_LDADD = $(RUST_LIB) $(UTIL_LOG_LIB) -ldl -lpthread -lm
 noinst_LIBRARIES =
 
 # aircrab Rust CLI parser (clap), built with cargo from the monorepo rust/ workspace
@@ -49,6 +49,28 @@ RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
 .PHONY: rust-lib-force
 $(RUST_LIB): $(RUST_SRCS) rust-lib-force
 	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-cli
+
+# aircrab shared utils/logging crate (aircrab-util). Linked through a
+# build-local copy with the C logging symbols weakened, so this tree's own
+# utilities/debug.c keeps providing die/warn/debug and only the symbols
+# removed from debug.c (currently just _inform) resolve from the Rust lib.
+RUST_UTIL_LIB = $(RUST_WORKSPACE)/target/release/libaircrab_util.a
+RUST_UTIL_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
+  $(RUST_WORKSPACE)/Cargo.lock \
+  $(RUST_WORKSPACE)/aircrab-util/Cargo.toml \
+  $(RUST_WORKSPACE)/aircrab-util/src/lib.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/logging.rs
+UTIL_LOG_LIB = libaircrab_util_logweak.a
+
+.PHONY: rust-util-lib-force
+$(RUST_UTIL_LIB): $(RUST_UTIL_SRCS) rust-util-lib-force
+	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-util
+
+$(UTIL_LOG_LIB): $(RUST_UTIL_LIB)
+	cp $(RUST_UTIL_LIB) $@ && objcopy \
+  --weaken-symbol=_die --weaken-symbol=_warn --weaken-symbol=_inform \
+  --weaken-symbol=_debug --weaken-symbol=debug_init --weaken-symbol=debug_level \
+  --weaken-symbol=get_absolute_time_in_ns $@
 
 # See below for the flags for the test client program
 

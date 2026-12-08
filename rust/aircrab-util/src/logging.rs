@@ -67,6 +67,9 @@ unsafe fn format_message(format: *const c_char, args: VaList<'_>) -> String {
 }
 
 fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text: String) {
+    // Lazy install: a C tree that keeps its own debug_init must not leave us
+    // without a subscriber.
+    install_subscriber();
     let debuglev = DEBUG_LEVEL.load(Ordering::SeqCst);
     if kind == 3 && !debug_visible(level, debuglev) {
         return;
