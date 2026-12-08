@@ -10,6 +10,9 @@
 #     so getcwd/realpath in log lines is always /aircrab/...
 #   - /etc/os-release and the ARM devicetree model file are bound to fixed files
 #     from fakeroot/ (all binds are relative, so committed specs have no absolute paths)
+#   - /dev/shm is shadowed by the empty fakeroot/dev-shm dir, so the AP2 build always
+#     takes the "NQPTP service not found" path, on the Pi and on CI runners alike
+#     (a stale nqptp segment on the host would otherwise change the output or die)
 #   - fakeroot/run.sh puts fakeroot/bin first in PATH *inside* the guest, so popen'd
 #     `uname -a` and the mdns helper `avahi-publish-service`/`mDNSPublish` resolve to
 #     fixed fakes (binding /bin/uname directly does NOT work: on NixOS the real uname
