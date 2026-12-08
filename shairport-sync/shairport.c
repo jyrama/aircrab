@@ -445,8 +445,6 @@ int parse_options(int argc, char **argv) {
     exit(rc);
   }
   char *raw_service_name = aircrab_cli_raw_name;
-  char *stuffing = NULL;
-  char *cli_service_type_string = NULL;
 #ifdef CONFIG_AIRPLAY_2
   char *cli_nqptp_shared_memory_interface_name = NULL;
 #endif

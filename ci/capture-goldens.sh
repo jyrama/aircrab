@@ -13,6 +13,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 nix-shell --run ./ci/build-and-smoke.sh
+# regenerate the case specs from matrix.txt first (this wipes goldplate.d,
+# including old expectations -- 'goldplate --fix' recaptures them all below)
+shairport-sync/tests/golden_cli/gen-goldplate.sh
 cp build-ci/shairport-sync/shairport-sync shairport-sync/tests/golden_cli/goldplate.d/shairport-sync-bin
 nix-shell --run 'goldplate --fix shairport-sync/tests/golden_cli/goldplate.d'
 

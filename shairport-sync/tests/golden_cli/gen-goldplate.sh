@@ -52,6 +52,9 @@ wrapper = ["./fakeroot/run.sh"]
 post = [
     {"pattern": r"^[ \t]*[0-9]+\.[0-9]+[ \t]+", "replacement": ""},
     {"pattern": r"\[[ \t]*[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+\]", "replacement": ""},
+    # strip source line numbers from debug output ("shairport.c:1234") so the
+    # goldens survive refactors that shift line numbers
+    {"pattern": r"\.c:[0-9]+", "replacement": ".c:"},
 ]
 spec = {
     "working_directory": "..",
