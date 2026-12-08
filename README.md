@@ -59,12 +59,13 @@ $ ./nqptp/harness/run.sh check       # after every change
 
 # shairport-sync golden CLI tests (goldplate; what CI enforces). Hermetic: cases run
 # under proot via tests/golden_cli/fakeroot/run.sh -- see gen-goldplate.sh for details.
-$ nix-shell --run ./ci/build-and-smoke.sh
-$ cp build-ci/shairport-sync/shairport-sync shairport-sync/tests/golden_cli/goldplate.d/shairport-sync-bin
-$ nix-shell --run 'goldplate --fix shairport-sync/tests/golden_cli/goldplate.d'   # capture expectations (once)
-$ git add shairport-sync/tests/golden_cli/goldplate.d                             # commit the *.stdout/*.stderr
-$ nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'     # check (CI runs this)
-# regenerate case specs only when matrix.txt changes:
+# Capture once on the reference machine with the EXACT CI build -- the goldens embed
+# the build flags in the -V/-h output, so capturing with any other binary fails CI.
+# ci/capture-goldens.sh does build + binary copy + 'goldplate --fix' in one go:
+$ nix-shell --run ./ci/capture-goldens.sh
+$ git add shairport-sync/tests/golden_cli/goldplate.d          # commit the *.goldplate/*.stdout/*.stderr
+$ nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'   # check (CI runs this)
+# regenerate the case specs only when matrix.txt changes:
 $ shairport-sync/tests/golden_cli/gen-goldplate.sh
 
 # ABI consistency

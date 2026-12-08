@@ -16,11 +16,10 @@
 #     sits earlier in PATH). goldplate's "environment" field cannot do this: its
 #     values are not ${VAR}-spliced and would clobber PATH.
 # Usage:
-#   gen-goldplate.sh                                  # (re)generate goldplate.d
-#   nix-shell --run ./ci/build-and-smoke.sh           # build with the SAME flags as CI
-#   cp build-ci/shairport-sync/shairport-sync goldplate.d/shairport-sync-bin
-#   goldplate --fix goldplate.d                       # capture expectations (reference machine)
-#   goldplate -j4 goldplate.d                         # check (what CI runs once expectations are committed)
+#   gen-goldplate.sh                     # (re)generate goldplate.d -- only when matrix.txt changes
+#   nix-shell --run ./ci/capture-goldens.sh   # build with the CI flags, drop the binary into
+#                                             # goldplate.d/, run 'goldplate --fix' (reference machine)
+#   nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'   # check (what CI runs)
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 out="$here/goldplate.d"

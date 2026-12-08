@@ -66,5 +66,5 @@ jobs:
             cp build-ci/shairport-sync/shairport-sync "$d/shairport-sync-bin"
             nix-shell --run "goldplate -j4 --pretty-diff $d"
           else
-            echo "no goldplate expectations yet -- capture on the reference machine (hermetic proot flow, see README): nix-shell --run ./ci/build-and-smoke.sh, cp build-ci/shairport-sync/shairport-sync to $d/shairport-sync-bin, run 'goldplate --fix $d', commit the generated *.stdout/*.stderr"
+            echo "no goldplate expectations yet -- capture on the reference machine with the CI build: nix-shell --run ./ci/capture-goldens.sh, then commit $d"
           fi
