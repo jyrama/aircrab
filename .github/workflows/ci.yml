@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  push:
+    branches: [main, 'vibe/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    name: abi + nqptp harness (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+      - name: shm ABI copies in sync
+        run: ./abi/check-sync.sh
+      - name: nqptp shm/control harness
+        run: ./nqptp/harness/run.sh check
+
+  shairport-build:
+    name: shairport-sync build + CLI smoke (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+      # Lix via the official lix-installer, invoked directly. No GitHub Actions
+      # cache anywhere in this workflow: actions/cache restores of tar'd stores
+      # were corrupting hardlinked files (/nix/store/.links) and breaking the store DB.
+      - name: Install Lix (official lix-installer, multi-user)
+        run: |
+          set -e
+          curl -sSfL -o /tmp/lix-installer "https://install.lix.systems/lix/lix-installer-$(uname -m)-linux"
+          chmod +x /tmp/lix-installer
+          /tmp/lix-installer install --no-confirm
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      - name: Configure nix substituters
+        run: |
+          { cat /etc/nix/nix.conf 2>/dev/null || true
+            printf 'experimental-features = nix-command flakes\n'
+            printf 'substituters = https://cache.lix.systems https://cache.nixos.org\n'
+            printf 'trusted-public-keys = cache.lix.systems:aBnZUw8zA7H35Cz2RyKFVs3H4PlGTLawyY5KRbvJR8o= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=\n'
+          } | sudo tee /etc/nix/nix.conf >/dev/null
+      # No /nix store cache: cache-nix-action restores corrupt hardlinked files
+      # (/nix/store/.links), leaving the Lix store DB claiming paths are valid while
+      # files are missing. Builds fetch from cache.lix.systems instead (reliable).
+      - name: Build with nix-shell (root shell.nix) and smoke-test the CLI
+        run: nix-shell --run ./ci/build-and-smoke.sh
+      # Boot nqptp + shairport-sync (dummy backend, high ports) in the nix shell
+      # and run the smoke machine checks -- runs on every push.
+      - name: AirPlay smoke startup checks (ci/smoke-run.sh)
+        run: nix-shell --run ./ci/smoke-run.sh
+      - name: Golden CLI tests via goldplate (once expectations are captured on the reference machine)
+        run: |
+          d=shairport-sync/tests/golden_cli/goldplate.d
+          if ls "$d"/*.stdout >/dev/null 2>&1; then
+            cp build-ci/shairport-sync/shairport-sync "$d/shairport-sync-bin"
+            nix-shell --run "goldplate -j4 --pretty-diff $d"
+          else
+            echo "no goldplate expectations yet -- capture on the reference machine with the CI build: nix-shell --run ./ci/capture-goldens.sh, then commit $d"
+          fi

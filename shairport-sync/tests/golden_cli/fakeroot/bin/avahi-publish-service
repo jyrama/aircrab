@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake mdns publisher for hermetic golden tests: mdns_external execs this via PATH
+# and treats a successful exec as a registered service.
+exit 0

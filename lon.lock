@@ -1,0 +1,13 @@
+{
+  "version": "1",
+  "sources": {
+    "nixpkgs": {
+      "type": "Tarball",
+      "fetchType": "tarball",
+      "origin": "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst",
+      "revision": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
+      "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.937.dd3cfcafd316/nixexprs.tar.zst?rev=dd3cfcafd3168dacca0c76edcb40f60247041ade&lastModified=1796288735",
+      "hash": "sha256-kTFKIqEYYC5XSV9vsMic8DpG/0cu+c0KPrglSt/AA0E="
+    }
+  }
+}

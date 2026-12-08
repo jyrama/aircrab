@@ -1,0 +1,60 @@
+Please use the configuration file for settings where possible.
+Many more settings are available in the configuration file.
+
+Usage: /aircrab/goldplate.d/shairport-sync-bin [options...]
+  or:  /aircrab/goldplate.d/shairport-sync-bin [options...] -- [audio output-specific options]
+
+Options:
+    -h, --help              Show this help.
+    -V, --version           Show version information -- the version string.
+    --service-type          Select the type of AirPlay service: "auto", "airplay2" or "classic". (You can use "airplay1" in place of "classic".)
+    -X, --displayConfig     Output OS information, version string, command line, configuration file and active settings to the log.
+    --statistics            Print some interesting statistics. More will be printed if -v / -vv / -vvv are also chosen.
+    -v, --verbose           Print debug information; -v some; -vv more; -vvv lots -- generally too much.
+    -c, --configfile=FILE   Read configuration settings from FILE. Default is /usr/local/etc/shairport-sync-bin.conf.
+    -a, --name=NAME         Set service name. Default is the hostname with first letter capitalised.
+    --password=PASSWORD     Require PASSWORD to connect. Default is no password.
+    -p, --port=PORT         Set RTSP listening port. Default 5000; 7000 for AirPlay 2.
+    -L, --latency=FRAMES    [Deprecated] Set the latency for audio sent from an unknown device.
+                            The default is to set it automatically.
+    -S, --stuffing=MODE     Set how to adjust current latency to match desired latency, where:
+                            "vernier" recodes a packet of frames to a new packet containing more or fewer frames. Recommended for low powered devices;
+                            "basic" inserts or deletes audio frames from packet frames with low processor overhead; and
+                            "soxr" uses libsoxr to minimally resample packet frames -- moderate floating point processor overhead.
+                            The default "auto" setting chooses vernier or soxr depending on processor capability.
+                            The "soxr" option is only available if built with soxr support.
+    -B, --on-start=PROGRAM  Run PROGRAM when playback is about to begin.
+    -E, --on-stop=PROGRAM   Run PROGRAM when playback has ended.
+                            For -B and -E options, specify the full path to the program and arguments, e.g. "/usr/bin/logger".
+                            Executable scripts work, but the file must be marked executable have the appropriate shebang (#!/bin/sh) on the first line.
+    -w, --wait-cmd          Wait until the -B or -E programs finish before continuing.
+    -o, --output=BACKEND    Select audio backend. They are listed at the end of this text. The first one is the default.
+    -m, --mdns=BACKEND      Use the mDNS backend named BACKEND to advertise the AirPlay service through Bonjour/ZeroConf.
+                            They are listed at the end of this text.
+                            If no mdns backend is specified, they are tried in order until one works.
+    -r, --resync=THRESHOLD  [Deprecated] resync if error exceeds this number of frames. Set to 0 to stop resyncing.
+    -t, --timeout=SECONDS   Go back to idle mode from play mode after a break in communications of this many seconds (default 60). Set to 0 never to exit play mode.
+    --tolerance=TOLERANCE   [Deprecated] Allow a synchronization error of TOLERANCE frames (default 88) before trying to correct it.
+    --logOutputLevel        Log the output level setting -- a debugging option, useful for determining the optimum maximum volume.
+    --nqptp-shared-memory-interface-name=NAME
+                            Use the nqptp shared memory interface called NAME. Default is "/nqptp".
+                            An advanced setting, needed only when running more than one AirPlay 2 instance on this machine:
+                            give each instance its own name so that they do not share a clock.
+    --log-to-syslog         Send debug and statistics information through syslog
+                            If used, this should be the first command line argument.
+    -u, --use-stderr        [Deprecated] This setting is not needed -- stderr is now used by default and syslog is selected using --log-to-syslog.
+
+Available mDNS backends: 
+    external-avahi
+    external-dns-sd
+
+Available audio backends:
+    pipewire (default)
+    stdout
+    dummy
+
+There are no settings or options for the audio backend "pipewire".
+
+There are no settings or options for the audio backend "stdout".
+
+There are no settings or options for the audio backend "dummy".
