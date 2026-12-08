@@ -1,11 +1,7 @@
 "../../shairport-sync/shairport.c:696" looking for configuration file at full path "/aircrab/configs/live.conf"
-"../../shairport-sync/shairport.c:1906" nqptp shared memory interface name derived from name: "/nqptp-Golden-Test".
-"../../shairport-sync/shairport.c:1921" airplay device id derived from the instance name.
-"../../shairport-sync/shairport.c:1927" nqptp shared memory interface name: "/nqptp-Golden-Test".
 "../../shairport-sync/shairport.c:2120" config.service_type is: "auto".
-"../../shairport-sync/shairport.c:2148" NQPTP service not found.
-"../../shairport-sync/shairport.c:3079" Startup in Classic AirPlay (aka "AirPlay 1") mode. (AirPlay2 build.)
-"../../shairport-sync/shairport.c:3118" Version String: "5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-dummy-stdout-sysconfdir:/usr/local/etc"
+"../../shairport-sync/shairport.c:3082" Startup in Classic AirPlay (aka "AirPlay 1") mode.
+"../../shairport-sync/shairport.c:3118" Version String: "5.6.3-FFmpeg-OpenSSL-external_mdns-dummy-stdout-sysconfdir:/usr/local/etc"
 "../../shairport-sync/shairport.c:3137" Command Line: "/aircrab/goldplate.d/shairport-sync-bin -c configs/live.conf -p 55001 -a Golden Test -o dummy -v".
 "../../shairport-sync/shairport.c:3181" audio backend is "dummy".
 "../../shairport-sync/shairport.c:3471" disable_resend_requests is off.
