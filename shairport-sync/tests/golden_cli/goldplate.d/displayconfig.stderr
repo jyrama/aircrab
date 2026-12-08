@@ -1,17 +1,17 @@
->> Display Config Start.
-
-From "uname -a":
- Linux aircrab-golden 6.6.0-aircrab #1 SMP PREEMPT_DYNAMIC aarch64 GNU/Linux
-
-From /etc/os-release:
- aircrab-golden (hermetic golden-test environment)
-
-Shairport Sync Version String:
- 5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-PipeWire-dummy-stdout-sysconfdir:/usr/local/etc
-
-Command Line:
- /aircrab/goldplate.d/shairport-sync-bin -X
-No configuration file.
-
->> Display Config End.
->> Goodbye!
+../../shairport-sync/shairport.c: >> Display Config Start.
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: From "uname -a":
+../../shairport-sync/shairport.c:  Linux aircrab-golden 6.6.0-aircrab #1 SMP PREEMPT_DYNAMIC aarch64 GNU/Linux
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: From /etc/os-release:
+../../shairport-sync/shairport.c:  aircrab-golden (hermetic golden-test environment)
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: Shairport Sync Version String:
+../../shairport-sync/shairport.c:  5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-PipeWire-dummy-stdout-sysconfdir:/usr/local/etc
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: Command Line:
+../../shairport-sync/shairport.c:  /aircrab/goldplate.d/shairport-sync-bin -X
+../../shairport-sync/shairport.c: No configuration file.
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: >> Display Config End.
+../../shairport-sync/shairport.c: >> Goodbye!

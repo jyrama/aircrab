@@ -1,2 +1,2 @@
-fatal error: Line 1 of the configuration file "/aircrab/configs/broken.conf":
+fatal error: ../../shairport-sync/shairport.c: Line 1 of the configuration file "/aircrab/configs/broken.conf":
 syntax error
