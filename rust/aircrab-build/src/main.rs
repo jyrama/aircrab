@@ -18,8 +18,10 @@ struct Cli {
 enum Command_ {
     /// Build nqptp from the C tree into nqptp/harness/build/nqptp
     Nqptp,
-    /// Build nqptp against the Rust general-utilities (shim + staticlib)
-    /// into nqptp/harness/build-rust/nqptp
+    /// Build nqptp against the Rust seam (general_utilities_shim.c + staticlib;
+    /// the staticlib also provides the debug.h logging symbols, so neither
+    /// general-utilities.c nor debug.c is compiled) into
+    /// nqptp/harness/build-rust/nqptp
     NqptpRust,
     /// Build the C-vs-Rust differential harness into nqptp/harness/build/util_harness
     UtilHarness,
@@ -41,15 +43,15 @@ fn repo_root() -> PathBuf {
 
 fn cargo_build_util() {
     let status = Command::new("cargo")
-        .args(["build", "--release", "--package", "aircrab-nqptp-util"])
+        .args(["build", "--release", "--package", "aircrab-util"])
         .current_dir(workspace_root())
         .status()
         .expect("failed to run cargo");
-    assert!(status.success(), "cargo build -p aircrab-nqptp-util failed");
+    assert!(status.success(), "cargo build -p aircrab-util failed");
 }
 
 fn util_staticlib() -> PathBuf {
-    workspace_root().join("target/release/libaircrab_nqptp_util.a")
+    workspace_root().join("target/release/libaircrab_util.a")
 }
 
 fn write_config_h(out: &Path) {
@@ -61,7 +63,7 @@ fn write_config_h(out: &Path) {
     .expect("write config.h");
 }
 
-fn cc(nqptp: &Path, out: &Path, binary: &str, extra_sources: &[&Path], link_rust: bool) {
+fn cc(nqptp: &Path, out: &Path, binary: &str, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
     let mut cmd = Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".to_string()));
     cmd.arg("-fno-common")
         .arg("-Wall")
@@ -80,7 +82,9 @@ fn cc(nqptp: &Path, out: &Path, binary: &str, extra_sources: &[&Path], link_rust
     for src in extra_sources {
         cmd.arg(src);
     }
-    cmd.arg(nqptp.join("debug.c"));
+    if with_debug_c {
+        cmd.arg(nqptp.join("debug.c"));
+    }
     if link_rust {
         cmd.arg(util_staticlib());
         cmd.arg("-lpthread").arg("-ldl").arg("-lm");
@@ -99,7 +103,7 @@ fn main() {
         Command_::Nqptp => {
             let out = harness.join("build");
             write_config_h(&out);
-            cc(&nqptp, &out, "nqptp", &[&nqptp.join("general-utilities.c")], false);
+            cc(&nqptp, &out, "nqptp", &[&nqptp.join("general-utilities.c")], true, false);
         }
         Command_::NqptpRust => {
             cargo_build_util();
@@ -109,7 +113,8 @@ fn main() {
                 &nqptp,
                 &out,
                 "nqptp",
-                &[&harness.join("general_utilities_shim.c")],
+                &[&nqptp.join("general_utilities_shim.c")],
+                false,
                 true,
             );
         }

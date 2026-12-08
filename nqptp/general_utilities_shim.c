@@ -1,6 +1,6 @@
 /*
  * Seam shim: provides the general-utilities.h symbols by forwarding to the
- * Rust port (rust/aircrab-nqptp-util staticlib, aircrab_* exports). Used by
+ * Rust port (rust/aircrab-util staticlib, aircrab_* exports). Used by
  * build-rust.sh to link nqptp against the Rust implementation instead of
  * general-utilities.c.
  */

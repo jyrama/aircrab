@@ -1,6 +1,6 @@
 /*
  * Differential harness: runs the original C nqptp/general-utilities.c and the
- * Rust port (rust/aircrab-nqptp-util, linked as a staticlib) over the same
+ * Rust port (rust/aircrab-util, linked as a staticlib) over the same
  * input corpus and fails on any output mismatch.
  */
 #include "general-utilities.h"
@@ -13,7 +13,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* Rust seam (extern "C" aircrab_* exports of libaircrab_nqptp_util.a) */
+/* Rust seam (extern "C" aircrab_* exports of libaircrab_util.a) */
 void aircrab_hcton64(uint64_t num, uint8_t *p);
 uint64_t aircrab_nctoh64(const uint8_t *p);
 uint32_t aircrab_nctohl(const uint8_t *p);

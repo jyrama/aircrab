@@ -1,8 +1,31 @@
 bin_PROGRAMS = nqptp
-nqptp_SOURCES = nqptp.c nqptp-clock-sources.c nqptp-message-handlers.c nqptp-utilities.c general-utilities.c debug.c
+# general-utilities.c and debug.c are replaced by the Rust seam:
+# general_utilities_shim.c forwards to the aircrab-util staticlib,
+# which also provides the debug.h logging symbols (tracing-subscriber backed).
+nqptp_SOURCES = nqptp.c nqptp-clock-sources.c nqptp-message-handlers.c nqptp-utilities.c general_utilities_shim.c
 man_MANS = nqptp.8
 
 AM_CFLAGS = -fno-common -Wall -Wextra -pthread --include=config.h
+
+# aircrab Rust seam, built with cargo from the monorepo rust/ workspace
+RUST_WORKSPACE = $(top_srcdir)/../rust
+RUST_LIB = $(RUST_WORKSPACE)/target/release/libaircrab_util.a
+RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
+  $(RUST_WORKSPACE)/Cargo.lock \
+  $(RUST_WORKSPACE)/aircrab-util/Cargo.toml \
+  $(RUST_WORKSPACE)/aircrab-util/src/lib.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/logging.rs
+
+BUILT_SOURCES = $(RUST_LIB)
+CLEANFILES = $(RUST_LIB)
+nqptp_LDADD = $(RUST_LIB) -lpthread -ldl -lm
+
+# Always let cargo run (it no-ops fast when fresh) so a changed Cargo.lock or
+# any workspace edit can never leave a stale staticlib behind; make relinks
+# only when cargo actually rewrites the .a.
+.PHONY: rust-lib-force
+$(RUST_LIB): $(RUST_SRCS) rust-lib-force
+	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-util
 
 
 if USE_GIT_VERSION
