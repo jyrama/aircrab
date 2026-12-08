@@ -1,1 +1,5 @@
-fatal error: -Z: unknown option
+error: unexpected argument '-Z' found
+
+Usage: shairport-sync-bin [OPTIONS]
+
+For more information, try '--help'.

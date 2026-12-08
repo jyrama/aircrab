@@ -1,54 +1,52 @@
-"../../shairport-sync/shairport.c:696" looking for configuration file at full path "/aircrab/configs/live.conf"
-"../../shairport-sync/shairport.c:1906" nqptp shared memory interface name derived from name: "/nqptp-Golden-Test".
-"../../shairport-sync/shairport.c:1921" airplay device id derived from the instance name.
-"../../shairport-sync/shairport.c:1927" nqptp shared memory interface name: "/nqptp-Golden-Test".
-"../../shairport-sync/shairport.c:2120" config.service_type is: "auto".
-"../../shairport-sync/shairport.c:2148" NQPTP service not found.
-"../../shairport-sync/shairport.c:3079" Startup in Classic AirPlay (aka "AirPlay 1") mode. (AirPlay2 build.)
-"../../shairport-sync/shairport.c:3118" Version String: "5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-PipeWire-dummy-stdout-sysconfdir:/usr/local/etc"
-"../../shairport-sync/shairport.c:3137" Command Line: "/aircrab/goldplate.d/shairport-sync-bin -c configs/live.conf -p 55001 -a Golden Test -o dummy -v".
-"../../shairport-sync/shairport.c:3181" audio backend is "dummy".
-"../../shairport-sync/shairport.c:3471" disable_resend_requests is off.
-"../../shairport-sync/shairport.c:3473" diagnostic_drop_packet_fraction is 0.000000. A value of 0.0 means no packets will be dropped deliberately.
-"../../shairport-sync/shairport.c:3477" statistics_requester status is 0.
-"../../shairport-sync/shairport.c:3482" rtsp listening port is 55001.
-"../../shairport-sync/shairport.c:3483" udp base port is 56001.
-"../../shairport-sync/shairport.c:3484" udp port range is 10.
-"../../shairport-sync/shairport.c:3485" player name is "Golden Test".
-"../../shairport-sync/shairport.c:3486" run_this_before_play_begins action is "(null)".
-"../../shairport-sync/shairport.c:3488" run_this_after_play_ends action is "(null)".
-"../../shairport-sync/shairport.c:3489" wait-cmd status is 0.
-"../../shairport-sync/shairport.c:3490" run_this_before_play_begins may return output is 0.
-"../../shairport-sync/shairport.c:3492" run_this_if_an_unfixable_error_is_detected action is "(null)".
-"../../shairport-sync/shairport.c:3494" run_this_before_entering_active_state action is  "(null)".
-"../../shairport-sync/shairport.c:3496" run_this_after_exiting_active_state action is  "(null)".
-"../../shairport-sync/shairport.c:3498" active_state_timeout is  10.000000 seconds.
-"../../shairport-sync/shairport.c:3499" mdns backend "(null)".
-"../../shairport-sync/shairport.c:3501" interpolation setting is "vernier".
-"../../shairport-sync/shairport.c:3506" interpolation soxr_delay_threshold is 30000000.
-"../../shairport-sync/shairport.c:3508" resync time is 0.050000 seconds.
-"../../shairport-sync/shairport.c:3509" allow a classic AirPlay session to be interrupted: "no".
-"../../shairport-sync/shairport.c:3511" busy timeout time is 60.
-"../../shairport-sync/shairport.c:3512" drift tolerance is 0.002000 seconds.
-"../../shairport-sync/shairport.c:3513" password is "(null)".
-"../../shairport-sync/shairport.c:3514" default airplay volume is: -24.000000.
-"../../shairport-sync/shairport.c:3515" ignore_volume_control is 0.
-"../../shairport-sync/shairport.c:3519" volume_max_db is not set
-"../../shairport-sync/shairport.c:3520" volume range in dB (zero means use the range specified by the mixer): 0.
-"../../shairport-sync/shairport.c:3523" volume_range_combined_hardware_priority (1 means hardware mixer attenuation is used first) is 0.
-"../../shairport-sync/shairport.c:3527" playback_mode is 0 (0-stereo, 1-mono, 1-reverse_stereo, 2-both_left, 3-both_right).
-"../../shairport-sync/shairport.c:3530" disable_synchronization is 0.
-"../../shairport-sync/shairport.c:3531" use_mmap_if_available is 1.
-"../../shairport-sync/shairport.c:3532" output_format automatic selection is enabled.
-"../../shairport-sync/shairport.c:3537" output_rate automatic selection is enabled.
-"../../shairport-sync/shairport.c:3541" audio backend desired buffer length is 0.150000 seconds.
-"../../shairport-sync/shairport.c:3543" audio_backend_buffer_interpolation_threshold_in_seconds is 0.000000 seconds.
-"../../shairport-sync/shairport.c:3546" audio backend latency offset is 0.000000 seconds.
-"../../shairport-sync/shairport.c:3549" audio backend silence lead-in time is "auto".
-"../../shairport-sync/shairport.c:3553" zeroconf regtype is "_raop._tcp".
-"../../shairport-sync/shairport.c:3554" decoders_supported bit field is 4 (1 == hammerton, 2 == apple, 4 == ffmpeg).
-"../../shairport-sync/shairport.c:3557" decoder_in_use is 4.
-"../../shairport-sync/shairport.c:3558" alsa_use_hardware_mute is 0.
-"../../shairport-sync/shairport.c:3562" no special mdns service interface was requested.
-"../../shairport-sync/shairport.c:3565" configuration file name "configs/live.conf" resolves to "/aircrab/configs/live.conf".
-"../../shairport-sync/shairport.c:3621" loudness_enabled is false.
+"../../shairport-sync/shairport.c:" looking for configuration file at full path "/aircrab/configs/live.conf"
+"../../shairport-sync/shairport.c:" nqptp shared memory interface name: "/nqptp".
+"../../shairport-sync/shairport.c:" config.service_type is: "auto".
+"../../shairport-sync/shairport.c:" NQPTP service not found.
+"../../shairport-sync/shairport.c:" Startup in Classic AirPlay (aka "AirPlay 1") mode. (AirPlay2 build.)
+"../../shairport-sync/shairport.c:" Version String: "5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-PipeWire-dummy-stdout-sysconfdir:/usr/local/etc"
+"../../shairport-sync/shairport.c:" Command Line: "/aircrab/goldplate.d/shairport-sync-bin -c configs/live.conf -p 55001 -a Golden Test -o dummy -v".
+"../../shairport-sync/shairport.c:" audio backend is "dummy".
+"../../shairport-sync/shairport.c:" disable_resend_requests is off.
+"../../shairport-sync/shairport.c:" diagnostic_drop_packet_fraction is 0.000000. A value of 0.0 means no packets will be dropped deliberately.
+"../../shairport-sync/shairport.c:" statistics_requester status is 0.
+"../../shairport-sync/shairport.c:" rtsp listening port is 55001.
+"../../shairport-sync/shairport.c:" udp base port is 56001.
+"../../shairport-sync/shairport.c:" udp port range is 10.
+"../../shairport-sync/shairport.c:" player name is "GoldenCli".
+"../../shairport-sync/shairport.c:" run_this_before_play_begins action is "(null)".
+"../../shairport-sync/shairport.c:" run_this_after_play_ends action is "(null)".
+"../../shairport-sync/shairport.c:" wait-cmd status is 0.
+"../../shairport-sync/shairport.c:" run_this_before_play_begins may return output is 0.
+"../../shairport-sync/shairport.c:" run_this_if_an_unfixable_error_is_detected action is "(null)".
+"../../shairport-sync/shairport.c:" run_this_before_entering_active_state action is  "(null)".
+"../../shairport-sync/shairport.c:" run_this_after_exiting_active_state action is  "(null)".
+"../../shairport-sync/shairport.c:" active_state_timeout is  10.000000 seconds.
+"../../shairport-sync/shairport.c:" mdns backend "(null)".
+"../../shairport-sync/shairport.c:" interpolation setting is "vernier".
+"../../shairport-sync/shairport.c:" interpolation soxr_delay_threshold is 30000000.
+"../../shairport-sync/shairport.c:" resync time is 0.050000 seconds.
+"../../shairport-sync/shairport.c:" allow a classic AirPlay session to be interrupted: "no".
+"../../shairport-sync/shairport.c:" busy timeout time is 60.
+"../../shairport-sync/shairport.c:" drift tolerance is 0.002000 seconds.
+"../../shairport-sync/shairport.c:" password is "(null)".
+"../../shairport-sync/shairport.c:" default airplay volume is: -24.000000.
+"../../shairport-sync/shairport.c:" ignore_volume_control is 0.
+"../../shairport-sync/shairport.c:" volume_max_db is not set
+"../../shairport-sync/shairport.c:" volume range in dB (zero means use the range specified by the mixer): 0.
+"../../shairport-sync/shairport.c:" volume_range_combined_hardware_priority (1 means hardware mixer attenuation is used first) is 0.
+"../../shairport-sync/shairport.c:" playback_mode is 0 (0-stereo, 1-mono, 1-reverse_stereo, 2-both_left, 3-both_right).
+"../../shairport-sync/shairport.c:" disable_synchronization is 0.
+"../../shairport-sync/shairport.c:" use_mmap_if_available is 1.
+"../../shairport-sync/shairport.c:" output_format automatic selection is enabled.
+"../../shairport-sync/shairport.c:" output_rate automatic selection is enabled.
+"../../shairport-sync/shairport.c:" audio backend desired buffer length is 0.150000 seconds.
+"../../shairport-sync/shairport.c:" audio_backend_buffer_interpolation_threshold_in_seconds is 0.000000 seconds.
+"../../shairport-sync/shairport.c:" audio backend latency offset is 0.000000 seconds.
+"../../shairport-sync/shairport.c:" audio backend silence lead-in time is "auto".
+"../../shairport-sync/shairport.c:" zeroconf regtype is "_raop._tcp".
+"../../shairport-sync/shairport.c:" decoders_supported bit field is 4 (1 == hammerton, 2 == apple, 4 == ffmpeg).
+"../../shairport-sync/shairport.c:" decoder_in_use is 4.
+"../../shairport-sync/shairport.c:" alsa_use_hardware_mute is 0.
+"../../shairport-sync/shairport.c:" no special mdns service interface was requested.
+"../../shairport-sync/shairport.c:" configuration file name "configs/live.conf" resolves to "/aircrab/configs/live.conf".
+"../../shairport-sync/shairport.c:" loudness_enabled is false.

@@ -1,1 +1,3 @@
-fatal error: --port: missing argument
+error: a value is required for '--port <N>' but none was supplied
+
+For more information, try '--help'.
