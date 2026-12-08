@@ -1,9 +1,18 @@
 name: ci
 
 on:
+  # One run per change: PR branches get the pull_request event; push runs only
+  # for main. (A push to a PR head branch fires BOTH push and pull_request,
+  # i.e. duplicate jobs -- restrict push to main to avoid that. Tradeoff:
+  # pushes to vibe/** branches without an open PR no longer run CI.)
   push:
-    branches: [main, 'vibe/**']
+    branches: [main]
   pull_request:
+
+# cancel superseded runs of the same ref (rapid pushes to a PR, or to main)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
