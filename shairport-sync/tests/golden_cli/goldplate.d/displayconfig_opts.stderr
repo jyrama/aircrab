@@ -1,30 +1,30 @@
->> Display Config Start.
-
-From "uname -a":
- Linux aircrab-golden 6.6.0-aircrab #1 SMP PREEMPT_DYNAMIC aarch64 GNU/Linux
-
-From /etc/os-release:
- aircrab-golden (hermetic golden-test environment)
-
-Shairport Sync Version String:
- 5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-PipeWire-dummy-stdout-sysconfdir:/usr/local/etc
-
-Command Line:
- /aircrab/goldplate.d/shairport-sync-bin -X -p 55002 -a Harness -o dummy -c configs/live.conf
-
-Configuration File:
- /aircrab/configs/live.conf
-
-Configuration File Settings:
- general : 
- {
-   name = "GoldenCli";
-   udp_port_base = 56001;
-   udp_port_range = 10;
- };
- sessioncontrol : 
- {
-   daemon_pid_dir = "/tmp/shairport-golden-cli";
- };
-
->> Display Config End.
+../../shairport-sync/shairport.c: >> Display Config Start.
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: From "uname -a":
+../../shairport-sync/shairport.c:  Linux aircrab-golden 6.6.0-aircrab #1 SMP PREEMPT_DYNAMIC aarch64 GNU/Linux
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: From /etc/os-release:
+../../shairport-sync/shairport.c:  aircrab-golden (hermetic golden-test environment)
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: Shairport Sync Version String:
+../../shairport-sync/shairport.c:  5.6.3-AirPlay2-smi11-OpenSSL-external_mdns-PipeWire-dummy-stdout-sysconfdir:/usr/local/etc
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: Command Line:
+../../shairport-sync/shairport.c:  /aircrab/goldplate.d/shairport-sync-bin -X -p 55002 -a Harness -o dummy -c configs/live.conf
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: Configuration File:
+../../shairport-sync/shairport.c:  /aircrab/configs/live.conf
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: Configuration File Settings:
+../../shairport-sync/shairport.c:  general : 
+../../shairport-sync/shairport.c:  {
+../../shairport-sync/shairport.c:    name = "GoldenCli";
+../../shairport-sync/shairport.c:    udp_port_base = 56001;
+../../shairport-sync/shairport.c:    udp_port_range = 10;
+../../shairport-sync/shairport.c:  };
+../../shairport-sync/shairport.c:  sessioncontrol : 
+../../shairport-sync/shairport.c:  {
+../../shairport-sync/shairport.c:    daemon_pid_dir = "/tmp/shairport-golden-cli";
+../../shairport-sync/shairport.c:  };
+../../shairport-sync/shairport.c: 
+../../shairport-sync/shairport.c: >> Display Config End.

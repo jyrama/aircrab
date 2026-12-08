@@ -23,19 +23,18 @@ nqptp_LDADD = $(RUST_LIB) -lpthread -ldl -lm
 # Always let cargo run (it no-ops fast when fresh) so a changed Cargo.lock or
 # any workspace edit can never leave a stale staticlib behind; make relinks
 # only when cargo actually rewrites the .a.
-.PHONY: rust-lib-force
+.PHONY: rust-lib-force gitversion-check
 $(RUST_LIB): $(RUST_SRCS) rust-lib-force
 	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-util
 
 
 if USE_GIT_VERSION
 ## Check if the git version information has changed and rebuild gitversion.h if so
-.PHONY: gitversion-check
 gitversion-check: 
 	$(top_srcdir)/check-gitversion
 
-BUILT_SOURCES = gitversion-check
-CLEANFILES = gitversion-stamp gitversion.h
+BUILT_SOURCES += gitversion-check
+CLEANFILES += gitversion-stamp gitversion.h
 endif
 
 install-exec-hook:

@@ -22,6 +22,10 @@
                     "replacement": ""
                 },
                 {
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[ \\t]+(TRACE|DEBUG|INFO|WARN|ERROR)[ \\t]+\\S+:[ \\t]+",
+                    "replacement": ""
+                },
+                {
                     "pattern": "\\.c:[0-9]+",
                     "replacement": ".c:"
                 }
@@ -36,6 +40,10 @@
                 },
                 {
                     "pattern": "\\[[ \\t]*[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]+\\]",
+                    "replacement": ""
+                },
+                {
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[ \\t]+(TRACE|DEBUG|INFO|WARN|ERROR)[ \\t]+\\S+:[ \\t]+",
                     "replacement": ""
                 },
                 {

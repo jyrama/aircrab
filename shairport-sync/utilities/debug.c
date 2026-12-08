@@ -34,6 +34,9 @@ SOFTWARE.
 #include <syslog.h>
 #include <unistd.h> // for usleep()
 
+// from the aircrab-util Rust staticlib: keeps the lib's debug-level gating in sync
+void aircrab_set_debug_level(int level);
+
 static int debuglev = 0;
 int debugger_show_elapsed_time = 0;
 int debugger_show_relative_time = 0;
@@ -64,6 +67,7 @@ void debug_init(int level, int show_elapsed_time, int show_relative_time, int sh
   ns_time_at_startup = debug_get_absolute_time_in_ns();
   ns_time_at_last_debug_message = ns_time_at_startup;
   debuglev = level;
+  aircrab_set_debug_level(level);
   debugger_show_elapsed_time = show_elapsed_time;
   debugger_show_relative_time = show_relative_time;
   debugger_show_file_and_line = show_file_and_line;
@@ -72,16 +76,21 @@ void debug_init(int level, int show_elapsed_time, int show_relative_time, int sh
 
 int debug_level() { return debuglev; };
 
-void set_debug_level(int level) { debuglev = level; }
+void set_debug_level(int level) {
+  debuglev = level;
+  aircrab_set_debug_level(level);
+}
 
 void increase_debug_level() {
   if (debuglev < 3)
     debuglev++;
+  aircrab_set_debug_level(debuglev);
 }
 
 void decrease_debug_level() {
   if (debuglev > 0)
     debuglev--;
+  aircrab_set_debug_level(debuglev);
 }
 
 int get_show_elapsed_time() { return debugger_show_elapsed_time; }
@@ -119,125 +128,6 @@ char *generate_preliminary_string(char *buffer, size_t buffer_length, double tss
     space_remaining = space_remaining - strlen(insertion_point);
   }
   return insertion_point;
-}
-
-void _die(const char *filename, const int linenumber, const char *format, ...) {
-  int oldState;
-  pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &oldState);
-  char b[1024];
-  b[0] = 0;
-  char *s;
-  if (debuglev) {
-    pthread_mutex_lock(&debug_timing_lock);
-    uint64_t time_now = debug_get_absolute_time_in_ns();
-    uint64_t time_since_start = time_now - ns_time_at_startup;
-    uint64_t time_since_last_debug_message = time_now - ns_time_at_last_debug_message;
-    ns_time_at_last_debug_message = time_now;
-    pthread_mutex_unlock(&debug_timing_lock);
-    s = generate_preliminary_string(b, sizeof(b), 1.0 * time_since_start / 1000000000,
-                                    1.0 * time_since_last_debug_message / 1000000000, filename,
-                                    linenumber, " *fatal error: ");
-  } else {
-    strncpy(b, "fatal error: ", sizeof(b));
-    s = b + strlen(b);
-  }
-  va_list args;
-  va_start(args, format);
-  vsnprintf(s, sizeof(b) - (s - b), format, args);
-  va_end(args);
-  // syslog(LOG_ERR, "%s", b);
-  fprintf(stderr, "%s\n", b);
-  pthread_setcancelstate(oldState, NULL);
-  if (local_exit_requester != NULL) {
-    local_exit_requester(EXIT_FAILURE);
-    // wait for the exit request to be honoured
-    usleep(1000000);
-    // if not, head for the hills
-    fprintf(stderr, "fatal error: exit cleanup could not be completed.\n");
-    _Exit(EXIT_FAILURE);
-  }
-}
-
-void _warn(const char *filename, const int linenumber, const char *format, ...) {
-  int oldState;
-  pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &oldState);
-  char b[1024];
-  b[0] = 0;
-  char *s;
-  if (debuglev) {
-    pthread_mutex_lock(&debug_timing_lock);
-    uint64_t time_now = debug_get_absolute_time_in_ns();
-    uint64_t time_since_start = time_now - ns_time_at_startup;
-    uint64_t time_since_last_debug_message = time_now - ns_time_at_last_debug_message;
-    ns_time_at_last_debug_message = time_now;
-    pthread_mutex_unlock(&debug_timing_lock);
-    s = generate_preliminary_string(b, sizeof(b), 1.0 * time_since_start / 1000000000,
-                                    1.0 * time_since_last_debug_message / 1000000000, filename,
-                                    linenumber, " *warning: ");
-  } else {
-    strncpy(b, "warning: ", sizeof(b));
-    s = b + strlen(b);
-  }
-  va_list args;
-  va_start(args, format);
-  vsnprintf(s, sizeof(b) - (s - b), format, args);
-  va_end(args);
-  // syslog(LOG_WARNING, "%s", b);
-  fprintf(stderr, "%s\n", b);
-  pthread_setcancelstate(oldState, NULL);
-}
-
-void _debug(const char *filename, const int linenumber, int level, const char *format, ...) {
-  if (level > debuglev)
-    return;
-  int oldState;
-  pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &oldState);
-  char b[1024 * 64];
-  b[0] = 0;
-  pthread_mutex_lock(&debug_timing_lock);
-  uint64_t time_now = debug_get_absolute_time_in_ns();
-  uint64_t time_since_start = time_now - ns_time_at_startup;
-  uint64_t time_since_last_debug_message = time_now - ns_time_at_last_debug_message;
-  ns_time_at_last_debug_message = time_now;
-  pthread_mutex_unlock(&debug_timing_lock);
-  char *s = generate_preliminary_string(b, sizeof(b), 1.0 * time_since_start / 1000000000,
-                                        1.0 * time_since_last_debug_message / 1000000000, filename,
-                                        linenumber, " ");
-  va_list args;
-  va_start(args, format);
-  vsnprintf(s, sizeof(b) - (s - b), format, args);
-  va_end(args);
-  // syslog(LOG_DEBUG, "%s", b);
-  fprintf(stderr, "%s\n", b);
-  pthread_setcancelstate(oldState, NULL);
-}
-
-void _inform(const char *filename, const int linenumber, const char *format, ...) {
-  int oldState;
-  pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &oldState);
-  char b[1024];
-  b[0] = 0;
-  char *s;
-  if (debuglev) {
-    pthread_mutex_lock(&debug_timing_lock);
-    uint64_t time_now = debug_get_absolute_time_in_ns();
-    uint64_t time_since_start = time_now - ns_time_at_startup;
-    uint64_t time_since_last_debug_message = time_now - ns_time_at_last_debug_message;
-    ns_time_at_last_debug_message = time_now;
-    pthread_mutex_unlock(&debug_timing_lock);
-    s = generate_preliminary_string(b, sizeof(b), 1.0 * time_since_start / 1000000000,
-                                    1.0 * time_since_last_debug_message / 1000000000, filename,
-                                    linenumber, " ");
-  } else {
-    s = b;
-  }
-  va_list args;
-  va_start(args, format);
-  vsnprintf(s, sizeof(b) - (s - b), format, args);
-  va_end(args);
-  // syslog(LOG_INFO, "%s", b);
-  fprintf(stderr, "%s\n", b);
-  pthread_setcancelstate(oldState, NULL);
 }
 
 void _debug_print_buffer(const char *thefilename, const int linenumber, int level, void *ibuf,

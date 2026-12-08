@@ -20,8 +20,9 @@
 #     values are not ${VAR}-spliced and would clobber PATH.
 # Usage:
 #   gen-goldplate.sh                     # (re)generate goldplate.d -- only when matrix.txt changes
-#   nix-shell --run ./ci/capture-goldens.sh   # build with the CI flags, drop the binary into
-#                                             # goldplate.d/, run 'goldplate --fix' (reference machine)
+#   nix-shell --run ./ci/capture-goldens.sh   # capture expectations (reference machine; the ONLY
+#                                             # supported way -- it builds with the CI flags and
+#                                             # runs the capture itself)
 #   nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'   # check (what CI runs)
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -52,6 +53,9 @@ wrapper = ["./fakeroot/run.sh"]
 post = [
     {"pattern": r"^[ \t]*[0-9]+\.[0-9]+[ \t]+", "replacement": ""},
     {"pattern": r"\[[ \t]*[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]+\]", "replacement": ""},
+    # strip the tracing-subscriber prefix from the Rust logging seam
+    # ("2026-12-08T14:26:22.894522Z  INFO aircrab_util::logging: ")
+    {"pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[ \t]+(TRACE|DEBUG|INFO|WARN|ERROR)[ \t]+\S+:[ \t]+", "replacement": ""},
     # strip source line numbers from debug output ("shairport.c:1234") so the
     # goldens survive refactors that shift line numbers
     {"pattern": r"\.c:[0-9]+", "replacement": ".c:"},
@@ -71,7 +75,7 @@ with open(path, "w") as f:
     f.write("\n")
 PY
 done < "$here/matrix.txt"
-echo "wrote $out/*.goldplate -- build with the same flags as CI (nix-shell --run ./ci/build-and-smoke.sh),"
-echo "put the binary at $out/shairport-sync-bin, then on the reference machine run:"
-echo "  goldplate --fix $out   (captures *.stdout/*.stderr), commit those;"
+echo "wrote $out/*.goldplate -- to capture expectations, use the supported one-shot path on the"
+echo "reference machine:  nix-shell --run ./ci/capture-goldens.sh   (builds with the CI flags,"
+echo "puts the binary in place and captures; commit the resulting *.stdout/*.stderr)"
 echo "check with:          goldplate -j4 $out"

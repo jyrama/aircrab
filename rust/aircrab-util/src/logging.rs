@@ -67,6 +67,9 @@ unsafe fn format_message(format: *const c_char, args: VaList<'_>) -> String {
 }
 
 fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text: String) {
+    // Lazy install: a C tree that keeps its own debug_init must not leave us
+    // without a subscriber.
+    install_subscriber();
     let debuglev = DEBUG_LEVEL.load(Ordering::SeqCst);
     if kind == 3 && !debug_visible(level, debuglev) {
         return;
@@ -102,6 +105,13 @@ pub extern "C" fn debug_init(
 #[unsafe(no_mangle)]
 pub extern "C" fn debug_level() -> c_int {
     DEBUG_LEVEL.load(Ordering::SeqCst)
+}
+
+/// For C trees that keep their own debug_init/level setters: keep the lib's
+/// debug-level gating in sync.
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_set_debug_level(level: c_int) {
+    DEBUG_LEVEL.store(level, Ordering::SeqCst);
 }
 
 #[unsafe(no_mangle)]
