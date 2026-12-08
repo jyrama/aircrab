@@ -8,6 +8,9 @@ AC_INIT([nqptp], [1.2.9], [4265913+mikebrady@users.noreply.github.com])
 AM_INIT_AUTOMAKE
 AC_CANONICAL_HOST
 
+AC_CHECK_PROGS([CARGO], [cargo])
+AS_IF([test "x$CARGO" = "x"], [AC_MSG_ERROR([cargo is required to build the aircrab Rust nqptp seam from the rust/ workspace])])
+
 build_linux=no
 build_freebsd=no
 build_openbsd=no
