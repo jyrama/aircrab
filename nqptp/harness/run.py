@@ -5,7 +5,8 @@ Modes:
   check       (default) build nqptp from the C tree, run the shm/control harness
   capture     same, but capture the -V golden
   util-check  differential harness: original C general-utilities vs Rust port
-  rust-check  build nqptp against the Rust general-utilities (extern "C" seam),
+  rust-check  build nqptp against the Rust seam (Rust general-utilities plus
+              tracing-subscriber logging; debug.h symbols defined in Rust),
               then run the same shm/control harness
 """
 import argparse

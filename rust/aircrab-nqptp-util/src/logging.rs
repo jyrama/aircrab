@@ -1,0 +1,179 @@
+//! Logging for the nqptp port, backed by tracing-subscriber. The C debug.c
+//! log format is deliberately NOT preserved. The debug.h symbols (debug_init,
+//! debug_level, get_absolute_time_in_ns, _die/_warn/_inform/_debug) are
+//! defined here directly as C-variadic extern "C" functions (stable since
+//! Rust 1.99): the VaList is forwarded to vsnprintf for formatting, then the
+//! message goes out through tracing. Once call sites are native Rust they
+//! can use the tracing macros directly.
+
+use std::ffi::{CStr, VaList, c_char, c_int};
+use std::sync::Once;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+use tracing::{debug, error, info, warn};
+
+const CLOCK_REALTIME: c_int = 0;
+
+#[repr(C)]
+struct TimeSpec {
+    tv_sec: i64,
+    tv_nsec: i64,
+}
+
+unsafe extern "C" {
+    fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
+    fn vsnprintf(s: *mut c_char, n: usize, format: *const c_char, ap: VaList<'_>) -> c_int;
+}
+
+static DEBUG_LEVEL: AtomicI32 = AtomicI32::new(0);
+static SUBSCRIBER: Once = Once::new();
+
+fn install_subscriber() {
+    SUBSCRIBER.call_once(|| {
+        let _ = tracing_subscriber::fmt()
+            .with_writer(std::io::stderr)
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .try_init();
+    });
+}
+
+fn c_str(s: *const c_char) -> String {
+    if s.is_null() {
+        return String::new();
+    }
+    unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned()
+}
+
+/// C semantics: a debug message at `level` is visible when level <= debuglev.
+fn debug_visible(level: i32, debuglev: i32) -> bool {
+    level <= debuglev
+}
+
+/// Format a C printf-style message; the VaList is ABI-compatible with C va_list.
+unsafe fn format_message(format: *const c_char, args: VaList<'_>) -> String {
+    let mut buf = [0u8; 1024];
+    if format.is_null() {
+        return String::new();
+    }
+    let n = unsafe { vsnprintf(buf.as_mut_ptr() as *mut c_char, buf.len(), format, args) };
+    let end = buf
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(buf.len())
+        .min(if n >= 0 { n as usize } else { buf.len() });
+    String::from_utf8_lossy(&buf[..end]).into_owned()
+}
+
+fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text: String) {
+    let debuglev = DEBUG_LEVEL.load(Ordering::SeqCst);
+    if kind == 3 && !debug_visible(level, debuglev) {
+        return;
+    }
+    let file = c_str(filename);
+    let text = if file.is_empty() {
+        text
+    } else {
+        format!("{file}:{linenumber} {text}")
+    };
+    match kind {
+        0 => {
+            error!("fatal error: {text}");
+            std::process::exit(1);
+        }
+        1 => warn!("warning: {text}"),
+        2 => info!("{text}"),
+        _ => debug!("{text}"),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_init(
+    level: c_int,
+    _show_elapsed_time: c_int,
+    _show_relative_time: c_int,
+    _show_file_and_line: c_int,
+) {
+    install_subscriber();
+    DEBUG_LEVEL.store(level, Ordering::SeqCst);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_level() -> c_int {
+    DEBUG_LEVEL.load(Ordering::SeqCst)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn get_absolute_time_in_ns() -> u64 {
+    let mut tn = TimeSpec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe { clock_gettime(CLOCK_REALTIME, &mut tn) };
+    (tn.tv_sec as u64)
+        .wrapping_mul(1_000_000_000)
+        .wrapping_add(tn.tv_nsec as u64)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn _die(filename: *const c_char, linenumber: c_int, format: *const c_char, args: ...) {
+    let text = unsafe { format_message(format, args) };
+    emit(0, filename, linenumber, 0, text);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn _warn(filename: *const c_char, linenumber: c_int, format: *const c_char, args: ...) {
+    let text = unsafe { format_message(format, args) };
+    emit(1, filename, linenumber, 0, text);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn _inform(filename: *const c_char, linenumber: c_int, format: *const c_char, args: ...) {
+    let text = unsafe { format_message(format, args) };
+    emit(2, filename, linenumber, 0, text);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn _debug(filename: *const c_char, linenumber: c_int, level: c_int, format: *const c_char, args: ...) {
+    let text = unsafe { format_message(format, args) };
+    emit(3, filename, linenumber, level, text);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_visibility_matches_c() {
+        assert!(debug_visible(1, 2));
+        assert!(debug_visible(2, 2));
+        assert!(!debug_visible(3, 2));
+        assert!(!debug_visible(1, 0));
+    }
+
+    #[test]
+    fn debug_level_roundtrip() {
+        debug_init(3, 0, 0, 1);
+        assert_eq!(debug_level(), 3);
+        debug_init(0, 0, 0, 1);
+        assert_eq!(debug_level(), 0);
+    }
+
+    #[test]
+    fn absolute_time_is_realtime_and_sane() {
+        let t = get_absolute_time_in_ns();
+        // CLOCK_REALTIME: well past 2020-01-01 in ns
+        assert!(t > 1_577_836_800_000_000_000);
+    }
+
+    #[test]
+    fn variadic_format_and_emit_do_not_panic() {
+        debug_init(2, 0, 0, 1);
+        unsafe {
+            _inform(c"logging.rs".as_ptr(), 1, c"hello %d %s".as_ptr(), 42, c"world".as_ptr());
+            _debug(c"logging.rs".as_ptr(), 2, 1, c"dbg %x".as_ptr(), 255);
+            _debug(c"logging.rs".as_ptr(), 3, 5, c"hidden %d".as_ptr(), 1); // level 5 > 2: filtered
+            _warn(c"logging.rs".as_ptr(), 4, c"warn %.2f".as_ptr(), 3.14159);
+        }
+    }
+}

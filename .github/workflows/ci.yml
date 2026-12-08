@@ -44,7 +44,7 @@ jobs:
         run: cargo test --manifest-path rust/Cargo.toml --workspace
       - name: nqptp general-utilities differential harness (C vs Rust)
         run: python3 nqptp/harness/run.py util-check
-      - name: nqptp shm/control harness with Rust-backed general utilities
+      - name: nqptp shm/control harness with Rust seam (utils + tracing logging)
         run: python3 nqptp/harness/run.py rust-check
 
   shairport-build:
