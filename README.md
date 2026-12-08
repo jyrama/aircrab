@@ -68,8 +68,9 @@ $ nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'   
 # regenerate the case specs only when matrix.txt changes:
 $ shairport-sync/tests/golden_cli/gen-goldplate.sh
 
-# ABI consistency
+# ABI consistency (byte-identical header copies + compile-time layout lock)
 $ ./abi/check-sync.sh
+$ cc -I abi -fsyntax-only abi/check-layout.c
 ```
 
 `shairport-sync/tests/golden_cli/harness.sh capture|check` is the older plain-diff variant of
@@ -82,8 +83,8 @@ the same matrix into `golden/` — handy locally, not used by CI.
 
 | Job | What it does |
 | --- | --- |
-| `harness` | ABI checks + nqptp harness — no Nix needed. |
-| `shairport-build` | `nix-shell --run ./ci/build-and-smoke.sh`, then `nix-shell --run ./ci/smoke-run.sh` (boots nqptp + shairport-sync and runs `smoke/airplay-smoke.sh` machine checks), then the goldplate suite once expectations are committed. |
+| `harness` | ABI checks (copies in sync + compile-time layout lock) + nqptp harness — no Nix needed. |
+| `shairport-build` | `nix-shell --run ./ci/build-and-smoke.sh` (minimal build plus a PipeWire-only `--with-pipewire --with-avahi --with-ssl=openssl --with-ffmpeg` variant, since PipeWire is the only backend kept), then `nix-shell --run ./ci/smoke-run.sh` (boots nqptp + shairport-sync and runs `smoke/airplay-smoke.sh` machine checks), then the goldplate suite once expectations are committed. |
 
 Details (Lix install method, substituters, why there is no Actions cache, pinning) live in
 `shell.nix` and the workflow files themselves.
