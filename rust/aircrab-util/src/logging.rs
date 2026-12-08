@@ -1,5 +1,6 @@
-//! Logging for the nqptp port, backed by tracing-subscriber. The C debug.c
-//! log format is deliberately NOT preserved. The debug.h symbols (debug_init,
+//! Shared logging for the aircrab Rust seams (both binaries), backed by
+//! tracing-subscriber. The C debug.c log format is deliberately NOT preserved.
+//! The debug.h symbols (debug_init,
 //! debug_level, get_absolute_time_in_ns, _die/_warn/_inform/_debug) are
 //! defined here directly as C-variadic extern "C" functions (stable since
 //! Rust 1.99): the VaList is forwarded to vsnprintf for formatting, then the

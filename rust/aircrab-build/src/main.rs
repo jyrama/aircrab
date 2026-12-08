@@ -43,15 +43,15 @@ fn repo_root() -> PathBuf {
 
 fn cargo_build_util() {
     let status = Command::new("cargo")
-        .args(["build", "--release", "--package", "aircrab-nqptp-util"])
+        .args(["build", "--release", "--package", "aircrab-util"])
         .current_dir(workspace_root())
         .status()
         .expect("failed to run cargo");
-    assert!(status.success(), "cargo build -p aircrab-nqptp-util failed");
+    assert!(status.success(), "cargo build -p aircrab-util failed");
 }
 
 fn util_staticlib() -> PathBuf {
-    workspace_root().join("target/release/libaircrab_nqptp_util.a")
+    workspace_root().join("target/release/libaircrab_util.a")
 }
 
 fn write_config_h(out: &Path) {

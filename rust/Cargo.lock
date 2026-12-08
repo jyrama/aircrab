@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "aircrab-nqptp-util"
+name = "aircrab-util"
 version = "0.1.0"
 dependencies = [
  "tracing",

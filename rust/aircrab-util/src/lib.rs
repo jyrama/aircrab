@@ -1,6 +1,7 @@
-//! Rust port of nqptp/general-utilities.c: byte-order helpers, time helpers
-//! and shm_ftruncate. Safe Rust API plus an extern "C" seam (`aircrab_*`
-//! symbols) so the C tree can call into this crate without symbol collisions.
+//! Shared utilities for the aircrab Rust seams (both C trees): byte-order
+//! helpers, time helpers and shm_ftruncate ported from nqptp/general-utilities.c,
+//! plus tracing-subscriber logging. Safe Rust API plus an extern "C" seam
+//! (`aircrab_*` symbols) so the C trees can call in without symbol collisions.
 
 mod logging;
 
