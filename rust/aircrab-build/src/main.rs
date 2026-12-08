@@ -113,7 +113,7 @@ fn main() {
                 &nqptp,
                 &out,
                 "nqptp",
-                &[&harness.join("general_utilities_shim.c")],
+                &[&nqptp.join("general_utilities_shim.c")],
                 false,
                 true,
             );
