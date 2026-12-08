@@ -2,6 +2,8 @@
 //! and shm_ftruncate. Safe Rust API plus an extern "C" seam (`aircrab_*`
 //! symbols) so the C tree can call into this crate without symbol collisions.
 
+mod logging;
+
 use std::os::raw::{c_int, c_long};
 
 // Linux clock id for CLOCK_MONOTONIC_RAW (targets are GNU/Linux only).
