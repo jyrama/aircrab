@@ -39,10 +39,15 @@ RUST_LIB = $(RUST_WORKSPACE)/target/release/libaircrab_cli.a
 # NB: not named *_SOURCES -- automake warns about "defined but no program or
 # library has 'RUST' as canonical name" for such variables.
 RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
+  $(RUST_WORKSPACE)/Cargo.lock \
   $(RUST_WORKSPACE)/aircrab-cli/Cargo.toml \
   $(RUST_WORKSPACE)/aircrab-cli/src/lib.rs
 
-$(RUST_LIB): $(RUST_SRCS)
+# Always let cargo run (it no-ops fast when fresh) so a changed Cargo.lock or
+# any workspace edit can never leave a stale staticlib behind; make relinks
+# only when cargo actually rewrites the .a.
+.PHONY: rust-lib-force
+$(RUST_LIB): $(RUST_SRCS) rust-lib-force
 	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-cli
 
 # See below for the flags for the test client program
