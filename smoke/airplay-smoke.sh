@@ -10,7 +10,8 @@
 #
 # The Apple-device half is manual (a human with an iPhone/Mac):
 #   1. On the Apple device, open Control Center / Music -> AirPlay speaker list.
-#      "aircrab-smoke" must appear (mDNS via avahi).
+#      "aircrab-smoke" must appear. (mDNS discovery is checked here only -- there
+#      is no avahi-daemon on CI runners, so the machine checks below skip it.)
 #   2. Tap it, pair if asked (PIN is in the instance log), play audio -> sound
 #      must come out of the Pi's speakers, and the log must show an AirPlay 2
 #      session.
