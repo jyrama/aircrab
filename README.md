@@ -54,8 +54,8 @@ Never use `-k`/`--kill` in tests (it would kill the live daemon on the Pi).
 
 ```console
 # nqptp shm/control-port harness
-$ ./nqptp/harness/run.sh capture     # first time only
-$ ./nqptp/harness/run.sh check       # after every change
+$ python3 nqptp/harness/run.py capture     # first time only
+$ python3 nqptp/harness/run.py check       # after every change
 
 # shairport-sync golden CLI tests (goldplate; what CI enforces). Hermetic: cases run
 # under proot via tests/golden_cli/fakeroot/run.sh -- see gen-goldplate.sh for details.

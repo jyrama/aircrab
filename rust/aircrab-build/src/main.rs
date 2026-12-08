@@ -1,0 +1,141 @@
+//! Build scripting for the nqptp harnesses (Rust, per the project scripting
+//! rules): compiles the C tree / differential harness with cc and drives cargo
+//! for the Rust staticlibs. Invoked by nqptp/harness/run.py.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(name = "aircrab-build", about = "build the nqptp harness binaries")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command_,
+}
+
+#[derive(Subcommand)]
+enum Command_ {
+    /// Build nqptp from the C tree into nqptp/harness/build/nqptp
+    Nqptp,
+    /// Build nqptp against the Rust general-utilities (shim + staticlib)
+    /// into nqptp/harness/build-rust/nqptp
+    NqptpRust,
+    /// Build the C-vs-Rust differential harness into nqptp/harness/build/util_harness
+    UtilHarness,
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("rust/aircrab-build has a parent")
+        .to_path_buf()
+}
+
+fn repo_root() -> PathBuf {
+    workspace_root()
+        .parent()
+        .expect("rust/ has a parent")
+        .to_path_buf()
+}
+
+fn cargo_build_util() {
+    let status = Command::new("cargo")
+        .args(["build", "--release", "--package", "aircrab-nqptp-util"])
+        .current_dir(workspace_root())
+        .status()
+        .expect("failed to run cargo");
+    assert!(status.success(), "cargo build -p aircrab-nqptp-util failed");
+}
+
+fn util_staticlib() -> PathBuf {
+    workspace_root().join("target/release/libaircrab_nqptp_util.a")
+}
+
+fn write_config_h(out: &Path) {
+    std::fs::create_dir_all(out).expect("create build dir");
+    std::fs::write(
+        out.join("config.h"),
+        "#define CONFIG_FOR_LINUX 1\n#define VERSION \"harness\"\n#define PACKAGE_NAME \"nqptp\"\n#define PACKAGE_VERSION \"harness\"\n",
+    )
+    .expect("write config.h");
+}
+
+fn cc(nqptp: &Path, out: &Path, binary: &str, extra_sources: &[&Path], link_rust: bool) {
+    let mut cmd = Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".to_string()));
+    cmd.arg("-fno-common")
+        .arg("-Wall")
+        .arg("-Wextra")
+        .arg("-pthread")
+        .arg(format!("-I{}", nqptp.display()))
+        .arg(format!("-I{}", out.display()))
+        .arg("--include")
+        .arg(out.join("config.h"))
+        .arg("-o")
+        .arg(out.join(binary));
+    cmd.arg(nqptp.join("nqptp.c"))
+        .arg(nqptp.join("nqptp-clock-sources.c"))
+        .arg(nqptp.join("nqptp-message-handlers.c"))
+        .arg(nqptp.join("nqptp-utilities.c"));
+    for src in extra_sources {
+        cmd.arg(src);
+    }
+    cmd.arg(nqptp.join("debug.c"));
+    if link_rust {
+        cmd.arg(util_staticlib());
+        cmd.arg("-lpthread").arg("-ldl").arg("-lm");
+    }
+    let status = cmd.status().expect("failed to run cc");
+    assert!(status.success(), "cc failed building {}", binary);
+}
+
+fn main() {
+    let cli = Cli::parse();
+    let repo = repo_root();
+    let nqptp = repo.join("nqptp");
+    let harness = nqptp.join("harness");
+
+    match cli.command {
+        Command_::Nqptp => {
+            let out = harness.join("build");
+            write_config_h(&out);
+            cc(&nqptp, &out, "nqptp", &[&nqptp.join("general-utilities.c")], false);
+        }
+        Command_::NqptpRust => {
+            cargo_build_util();
+            let out = harness.join("build-rust");
+            write_config_h(&out);
+            cc(
+                &nqptp,
+                &out,
+                "nqptp",
+                &[&harness.join("general_utilities_shim.c")],
+                true,
+            );
+        }
+        Command_::UtilHarness => {
+            cargo_build_util();
+            let out = harness.join("build");
+            write_config_h(&out);
+            let mut cmd = Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".to_string()));
+            cmd.arg("-fno-common")
+                .arg("-Wall")
+                .arg("-Wextra")
+                .arg("-pthread")
+                .arg(format!("-I{}", nqptp.display()))
+                .arg(format!("-I{}", out.display()))
+                .arg("--include")
+                .arg(out.join("config.h"))
+                .arg("-o")
+                .arg(out.join("util_harness"))
+                .arg(harness.join("util_harness.c"))
+                .arg(nqptp.join("general-utilities.c"))
+                .arg(util_staticlib())
+                .arg("-lpthread")
+                .arg("-ldl")
+                .arg("-lm");
+            let status = cmd.status().expect("failed to run cc");
+            assert!(status.success(), "cc failed building util_harness");
+        }
+    }
+}

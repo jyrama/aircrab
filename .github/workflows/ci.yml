@@ -33,7 +33,7 @@ jobs:
       - name: shm ABI layout static asserts
         run: cc -I abi -fsyntax-only abi/check-layout.c
       - name: nqptp shm/control harness
-        run: ./nqptp/harness/run.sh check
+        run: python3 nqptp/harness/run.py check
       # Rust toolchain for the rust/ workspace (harness job stays Nix-free; rustup
       # via the official installer, same curl-based pattern as the Lix install).
       - name: Install Rust toolchain (rustup, minimal profile)
@@ -43,9 +43,9 @@ jobs:
       - name: Rust workspace unit tests
         run: cargo test --manifest-path rust/Cargo.toml --workspace
       - name: nqptp general-utilities differential harness (C vs Rust)
-        run: ./nqptp/harness/run.sh util-check
+        run: python3 nqptp/harness/run.py util-check
       - name: nqptp shm/control harness with Rust-backed general utilities
-        run: ./nqptp/harness/run.sh rust-check
+        run: python3 nqptp/harness/run.py rust-check
 
   shairport-build:
     name: shairport-sync build + CLI smoke (${{ matrix.runner }})
