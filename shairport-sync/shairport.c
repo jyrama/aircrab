@@ -2059,8 +2059,6 @@ int parse_options(int argc, char **argv) {
 
   return argc;
 }
-  return argc;
-}
 
 #if defined(CONFIG_DBUS_INTERFACE) || defined(CONFIG_MPRIS_INTERFACE)
 
