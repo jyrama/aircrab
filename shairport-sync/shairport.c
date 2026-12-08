@@ -33,6 +33,7 @@
 #include <memory.h>
 #include <net/if.h>
 #include <popt.h>
+#include "aircrab_bridge.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -434,129 +435,23 @@ void check_nqptp_shared_memory_interface_name(const char *name, const char *sour
 #endif
 
 int parse_options(int argc, char **argv) {
-  // there are potential memory leaks here -- it's called a second time, previously allocated
-  // strings will dangle.
-  char *cli_service_type_string = NULL;
-  char *raw_service_name = NULL; /* Used to pick up the service name before possibly expanding it */
-  char *stuffing = NULL;         /* used for picking up the stuffing option */
+  // The Rust clap parser (rust/aircrab-cli, via aircrab_bridge.c) owns CLI
+  // parsing and exits directly on help/version/parse errors. What follows is
+  // the upstream post-parse work: defaults, config-file load + apply, the
+  // AirPlay 2 name derivations, service name and pid dir.
+  int should_exit = 0;
+  int rc = aircrab_parse_options(argc, argv, &should_exit);
+  if (should_exit != 0) {
+    exit(rc);
+  }
+  char *raw_service_name = aircrab_cli_raw_name;
 #ifdef CONFIG_AIRPLAY_2
-  char *cli_nqptp_shared_memory_interface_name =
-      NULL; /* used for picking up the nqptp shared memory interface name */
+  char *cli_nqptp_shared_memory_interface_name = NULL;
 #endif
 #if defined(CONFIG_DBUS_INTERFACE) || defined(CONFIG_MPRIS_INTERFACE)
-  char *dbus_default_message_bus =
-      NULL; /* used for picking the "system" or "session" bus as the default */
-  char *cli_dbus_nametag = NULL; /* used for picking up the D-Bus bus name tag */
+  char *dbus_default_message_bus = NULL;
+  char *cli_dbus_nametag = NULL;
 #endif
-  signed char c; /* used for argument parsing */
-  // int i = 0;                     /* used for tracking options */
-  int resync_threshold_in_frames = 0;
-  int tolerance_in_frames = 0;
-  poptContext optCon; /* context for parsing command-line options */
-  struct poptOption optionsTable[] = {
-      {"verbose", 'v', POPT_ARG_NONE, NULL, 'v', NULL, NULL},
-      {"kill", 'k', POPT_ARG_NONE, &killOption, 0, NULL, NULL},
-      {"daemon", 'd', POPT_ARG_NONE, &daemonisewith, 0, NULL, NULL},
-      {"justDaemoniseNoPIDFile", 'j', POPT_ARG_NONE, &daemonisewithout, 0, NULL, NULL},
-      {"configfile", 'c', POPT_ARG_STRING, &config.configfile, 0, NULL, NULL},
-      {"statistics", 0, POPT_ARG_NONE, &config.statistics_requested, 0, NULL, NULL},
-      {"logOutputLevel", 0, POPT_ARG_NONE, &config.logOutputLevel, 0, NULL, NULL},
-      {"version", 'V', POPT_ARG_NONE, NULL, 0, NULL, NULL},
-      {"displayConfig", 'X', POPT_ARG_NONE, &display_config_selected, 0, NULL, NULL},
-      {"port", 'p', POPT_ARG_INT, &config.port, 0, NULL, NULL},
-      {"address", 0, POPT_ARG_STRING, &config.address, 0, NULL, NULL},
-      {"name", 'a', POPT_ARG_STRING, &raw_service_name, 0, NULL, NULL},
-      {"output", 'o', POPT_ARG_STRING, &config.output_name, 0, NULL, NULL},
-      {"on-start", 'B', POPT_ARG_STRING, &config.cmd_start, 0, NULL, NULL},
-      {"on-stop", 'E', POPT_ARG_STRING, &config.cmd_stop, 0, NULL, NULL},
-      {"wait-cmd", 'w', POPT_ARG_NONE, &config.cmd_blocking, 0, NULL, NULL},
-      {"mdns", 'm', POPT_ARG_STRING, &config.mdns_name, 0, NULL, NULL},
-      {"latency", 'L', POPT_ARG_INT, &config.userSuppliedLatency, 0, NULL, NULL},
-      {"stuffing", 'S', POPT_ARG_STRING, &stuffing, 'S', NULL, NULL},
-      {"resync", 'r', POPT_ARG_INT, &resync_threshold_in_frames, 'r', NULL, NULL},
-      {"timeout", 't', POPT_ARG_INT, &config.timeout, 't', NULL, NULL},
-      {"password", 0, POPT_ARG_STRING, &config.password, 0, NULL, NULL},
-      {"service-type", 0, POPT_ARG_STRING, &cli_service_type_string, 0, NULL, NULL},
-#ifdef CONFIG_AIRPLAY_2
-      {"nqptp-shared-memory-interface-name", 0, POPT_ARG_STRING,
-       &cli_nqptp_shared_memory_interface_name, 0, NULL, NULL},
-#endif
-#if defined(CONFIG_DBUS_INTERFACE) || defined(CONFIG_MPRIS_INTERFACE)
-      {"dbus-default-message-bus", 0, POPT_ARG_STRING, &dbus_default_message_bus, 0, NULL, NULL},
-      {"dbus-nametag", 0, POPT_ARG_STRING, &cli_dbus_nametag, 0, NULL, NULL},
-#endif
-      {"tolerance", 'z', POPT_ARG_INT, &tolerance_in_frames, 'z', NULL, NULL},
-      {"use-stderr", 'u', POPT_ARG_NONE, NULL, 'u', NULL, NULL},
-      {"log-to-syslog", 0, POPT_ARG_NONE, &log_to_syslog_selected, 0, NULL, NULL},
-#ifdef CONFIG_METADATA
-      {"metadata-enable", 'M', POPT_ARG_NONE, &config.metadata_enabled, 'M', NULL, NULL},
-      {"metadata-pipename", 0, POPT_ARG_STRING, &config.metadata_pipename, 0, NULL, NULL},
-      {"get-coverart", 'g', POPT_ARG_NONE, &config.get_coverart, 'g', NULL, NULL},
-#endif
-      POPT_AUTOHELP{NULL, 0, 0, NULL, 0, NULL, NULL}};
-
-  // we have to parse the command line arguments to look for a config file
-  int optind;
-  optind = argc;
-  int j;
-  for (j = 0; j < argc; j++)
-    if (strcmp(argv[j], "--") == 0)
-      optind = j;
-
-  optCon = poptGetContext(NULL, optind, (const char **)argv, optionsTable, 0);
-  if (optCon == NULL)
-    die("Can not get a secondary popt context.");
-  poptSetOtherOptionHelp(optCon, "[OPTIONS]* ");
-
-  /* Now do options processing just to get a debug log destination and level */
-  while ((c = poptGetNextOpt(optCon)) >= 0) {
-    switch (c) {
-    case 'v':
-      increase_debug_level();
-      break;
-    case 'u':
-      inform("Warning: the option -u is no longer needed and is deprecated. Debug and statistics "
-             "output to STDERR is now the default.");
-      break;
-    case 'D':
-      inform("Warning: the option -D or --disconnectFromOutput is deprecated.");
-      break;
-    case 'R':
-      inform("Warning: the option -R or --reconnectToOutput is deprecated.");
-      break;
-    case 'A':
-      inform("Warning: the option -A or --AirPlayLatency is deprecated and ignored. This setting "
-             "is now "
-             "automatically received from the AirPlay device.");
-      break;
-    case 'i':
-      inform("Warning: the option -i or --iTunesLatency is deprecated and ignored. This setting is "
-             "now "
-             "automatically received from iTunes");
-      break;
-    case 'f':
-      inform(
-          "Warning: the option --forkedDaapdLatency is deprecated and ignored. This setting is now "
-          "automatically received from forkedDaapd");
-      break;
-    case 'r':
-      config.resync_threshold = (resync_threshold_in_frames * 1.0) / 44100;
-      inform("Warning: the option -r or --resync is deprecated and ignored!\nPlease use the "
-             "\"resync_threshold_in_seconds\" setting in the config file instead.");
-      break;
-    case 'z':
-      config.tolerance = (tolerance_in_frames * 1.0) / 44100;
-      inform("Warning: the option --tolerance is deprecated and ignored\nPlease use the "
-             "\"drift_tolerance_in_seconds\" setting in the config file instead.");
-      break;
-    }
-  }
-  if (c < -1) {
-    debug(1, "Oops");
-    die("%s: %s", poptBadOption(optCon, POPT_BADOPTION_NOALIAS), poptStrerror(c));
-  }
-
-  poptFreeContext(optCon);
 
   if (config.timeout != 0) {
     if (config.timeout < 60) {
@@ -1715,75 +1610,6 @@ int parse_options(int argc, char **argv) {
 #endif
   }
 
-  // now, do the command line options again, but this time do them fully -- it's a unix convention
-  // that command line
-  // arguments have precedence over configuration file settings.
-  optind = argc;
-  for (j = 0; j < argc; j++)
-    if (strcmp(argv[j], "--") == 0)
-      optind = j;
-
-  optCon = poptGetContext(NULL, optind, (const char **)argv, optionsTable, 0);
-  if (optCon == NULL)
-    die("Can not get a popt context.");
-  poptSetOtherOptionHelp(optCon, "[OPTIONS]* ");
-
-  /* Now do options processing, get portname */
-  int tdebuglev = 0;
-  while ((c = poptGetNextOpt(optCon)) >= 0) {
-    switch (c) {
-    case 'v':
-      tdebuglev++;
-      break;
-    case 't':
-      if (config.timeout == 0) {
-        config.dont_check_timeout = 1;
-        config.allow_session_interruption = 1;
-      } else {
-        config.dont_check_timeout = 0;
-        config.allow_session_interruption = 0;
-      }
-      break;
-#ifdef CONFIG_METADATA
-    case 'M':
-      config.metadata_enabled = 1;
-      break;
-    case 'g':
-      if (config.metadata_enabled == 0)
-        die("If you want to get cover art, ensure metadata_enabled is true.");
-      break;
-#endif
-    case 'S':
-      if (strcmp(stuffing, "basic") == 0)
-        config.packet_stuffing = ST_basic;
-      else if (strcmp(stuffing, "vernier") == 0)
-        config.packet_stuffing = ST_vernier;
-      else if (strcmp(stuffing, "auto") == 0)
-        config.packet_stuffing = ST_auto;
-      else if (strcmp(stuffing, "soxr") == 0)
-#ifdef CONFIG_SOXR
-        config.packet_stuffing = ST_soxr;
-#else
-        die("The soxr option not available because this version of shairport-sync was built "
-            "without libsoxr "
-            "support. Change the -S option setting.");
-#endif
-      else
-        die("Illegal stuffing option \"%s\" -- must be \"auto\", \"vernier\", \"basic\" or "
-            "\"soxr\"",
-            stuffing);
-      break;
-    }
-  }
-  if (c < -1) {
-    die("%s: %s", poptBadOption(optCon, POPT_BADOPTION_NOALIAS), poptStrerror(c));
-  }
-
-  if (cli_service_type_string != NULL)
-    config.service_type = string_to_service_type(cli_service_type_string,
-                                                 "command line option \"--service-type\" argument");
-
-  poptFreeContext(optCon);
 
 #if defined(CONFIG_DBUS_INTERFACE) || (CONFIG_MPRIS_INTERFACE)
   // now check to see if a dbus service bus was given
@@ -2103,8 +1929,7 @@ int parse_options(int argc, char **argv) {
     config.regtype2 = strdup("_airplay._tcp");
 #endif
 
-  if (tdebuglev != 0)
-    set_debug_level(tdebuglev);
+  // (-v verbosity was already applied by the Rust seam via aircrab_add_verbose)
 
   // now set the initial volume to the default volume
   config.airplay_volume =
@@ -2221,7 +2046,16 @@ int parse_options(int argc, char **argv) {
   if (use_this_pid_dir)
     config.computed_piddir = strdup(use_this_pid_dir);
 #endif
-  return optind + 1;
+  // CLI values from the Rust clap seam take precedence over the config file
+  // (mirrors the old second popt pass).
+  if (aircrab_cli_port_set)
+    config.port = aircrab_cli_port;
+  if (aircrab_cli_raw_name != NULL)
+    raw_service_name = aircrab_cli_raw_name;
+  if (aircrab_cli_output != NULL)
+    config.output_name = (char *)aircrab_cli_output;
+
+  return argc;
 }
 
 #if defined(CONFIG_DBUS_INTERFACE) || defined(CONFIG_MPRIS_INTERFACE)

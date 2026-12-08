@@ -1,1 +1,5 @@
-fatal error: --no-such-option: unknown option
+error: unexpected argument '--no-such-option' found
+
+Usage: shairport-sync-bin [OPTIONS]
+
+For more information, try '--help'.

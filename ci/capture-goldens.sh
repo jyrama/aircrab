@@ -13,6 +13,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 nix-shell --run ./ci/build-and-smoke.sh
+# regenerate the case specs from matrix.txt first (this wipes goldplate.d,
+# including old expectations -- 'goldplate --fix' recaptures them all below)
+shairport-sync/tests/golden_cli/gen-goldplate.sh
 cp build-ci/shairport-sync/shairport-sync shairport-sync/tests/golden_cli/goldplate.d/shairport-sync-bin
 nix-shell --run 'goldplate --fix shairport-sync/tests/golden_cli/goldplate.d'
 
@@ -21,5 +24,4 @@ echo "review and commit the captured expectations:"
 echo "  git add shairport-sync/tests/golden_cli/goldplate.d"
 echo "check locally (what CI runs):"
 echo "  nix-shell --run 'goldplate -j4 shairport-sync/tests/golden_cli/goldplate.d'"
-echo "regenerate the case specs themselves only when matrix.txt changes:"
-echo "  shairport-sync/tests/golden_cli/gen-goldplate.sh"
+echo "(case specs were regenerated from matrix.txt by this run; edit matrix.txt to change the cases)"
