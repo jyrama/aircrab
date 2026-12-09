@@ -30,7 +30,7 @@ fn install_subscriber() {
     });
 }
 
-fn c_str(s: *const c_char) -> String {
+pub(crate) fn c_str(s: *const c_char) -> String {
     if s.is_null() {
         return String::new();
     }
@@ -84,11 +84,7 @@ fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text
 
 /// Native-Rust call sites: gated debug emit (visible when level <= debuglev).
 pub(crate) fn log_debug(level: c_int, text: String) {
-    install_subscriber();
-    let debuglev = DEBUG_LEVEL.load(Ordering::SeqCst);
-    if debug_visible(level, debuglev) {
-        debug!("{text}");
-    }
+    emit(3, std::ptr::null(), 0, level, text);
 }
 
 /// Native-Rust call sites: fatal error, exits(1) like the C die().

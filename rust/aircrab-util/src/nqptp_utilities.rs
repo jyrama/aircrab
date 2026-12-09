@@ -86,14 +86,6 @@ unsafe extern "C" {
     fn freeifaddrs(ifa: *mut IfAddrs);
 }
 
-fn c_str_lossy(p: *const c_char) -> String {
-    if p.is_null() {
-        String::new()
-    } else {
-        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
-    }
-}
-
 /// One getaddrinfo result: open, v6-only, bind, nonblock. Returns the raw fd
 /// on success. The C original never closes these sockets, so the OwnedFd is
 /// leaked on success (and dropped on failure, which the C leaks — observable
@@ -144,7 +136,7 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
     let mut info: *mut AddrInfo = std::ptr::null_mut();
     let ret = unsafe { getaddrinfo(node_ptr, portstr.as_ptr(), &hints, &mut info) };
     if ret != 0 {
-        let err = c_str_lossy(unsafe { gai_strerror(ret) });
+        let err = logging::c_str(unsafe { gai_strerror(ret) });
         logging::die(format!("getifaddrs: {err}"));
     }
 
@@ -246,7 +238,7 @@ pub fn get_device_id(id: &mut [u8], int_length: &mut c_int) -> c_int {
             if !ifa_ref.ifa_addr.is_null() {
                 let sa_family = unsafe { *(ifa_ref.ifa_addr as *const u16) };
                 if sa_family == AF_PACKET {
-                    let name = c_str_lossy(ifa_ref.ifa_name);
+                    let name = logging::c_str(ifa_ref.ifa_name);
                     if name != "lo" {
                         found = 1;
                         let s = unsafe { &*(ifa_ref.ifa_addr as *const SockAddrLl) };
@@ -314,7 +306,7 @@ pub extern "C" fn aircrab_debug_print_buffer(
     buf: *mut c_char,
     buf_len: usize,
 ) {
-    let sender = c_str_lossy(sender as *const c_char);
+    let sender = logging::c_str(sender as *const c_char);
     if buf.is_null() && buf_len > 0 {
         return;
     }
