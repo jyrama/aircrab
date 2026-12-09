@@ -1,9 +1,9 @@
 //! Shared logging for the aircrab Rust seams (both binaries), backed by
 //! tracing-subscriber. The C debug.c log format is deliberately NOT preserved.
-//! The debug.h symbols (debug_init,
-//! debug_level, get_absolute_time_in_ns, _die/_warn/_inform/_debug) are
-//! defined here directly as C-variadic extern "C" functions (stable since
-//! Rust 1.99): the VaList is forwarded to vsnprintf for formatting, then the
+//! The debug.h symbols (`debug_init`,
+//! `debug_level`, `get_absolute_time_in_ns`, `_die`/`_warn`/`_inform`/`_debug`)
+//! are defined here directly as C-variadic extern "C" functions (stable since
+//! Rust 1.99): the `VaList` is forwarded to `vsnprintf` for formatting, then the
 //! message goes out through tracing. Once call sites are native Rust they
 //! can use the tracing macros directly.
 
@@ -30,7 +30,7 @@ fn install_subscriber() {
     });
 }
 
-pub(crate) fn c_str(s: *const c_char) -> String {
+pub fn c_str(s: *const c_char) -> String {
     if s.is_null() {
         return String::new();
     }
@@ -38,22 +38,22 @@ pub(crate) fn c_str(s: *const c_char) -> String {
 }
 
 /// C semantics: a debug message at `level` is visible when level <= debuglev.
-fn debug_visible(level: i32, debuglev: i32) -> bool {
+const fn debug_visible(level: i32, debuglev: i32) -> bool {
     level <= debuglev
 }
 
-/// Format a C printf-style message; the VaList is ABI-compatible with C va_list.
+/// Format a C printf-style message; the `VaList` is ABI-compatible with C `va_list`.
 unsafe fn format_message(format: *const c_char, args: VaList<'_>) -> String {
     let mut buf = [0u8; 1024];
     if format.is_null() {
         return String::new();
     }
-    let n = unsafe { vsnprintf(buf.as_mut_ptr() as *mut c_char, buf.len(), format, args) };
+    let n = unsafe { vsnprintf(buf.as_mut_ptr().cast::<c_char>(), buf.len(), format, args) };
     let end = buf
         .iter()
         .position(|&b| b == 0)
         .unwrap_or(buf.len())
-        .min(if n >= 0 { n as usize } else { buf.len() });
+        .min(if n >= 0 { n.cast_unsigned() as usize } else { buf.len() });
     String::from_utf8_lossy(&buf[..end]).into_owned()
 }
 
@@ -83,12 +83,12 @@ fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text
 }
 
 /// Native-Rust call sites: gated debug emit (visible when level <= debuglev).
-pub(crate) fn log_debug(level: c_int, text: String) {
+pub fn log_debug(level: c_int, text: String) {
     emit(3, std::ptr::null(), 0, level, text);
 }
 
-/// Native-Rust call sites: fatal error, exits(1) like the C die().
-pub(crate) fn die(text: String) -> ! {
+/// Native-Rust call sites: fatal error, exits(1) like the C `die()`.
+pub fn die(text: String) -> ! {
     emit(0, std::ptr::null(), 0, 0, text);
     unreachable!()
 }
@@ -109,7 +109,7 @@ pub extern "C" fn debug_level() -> c_int {
     DEBUG_LEVEL.load(Ordering::SeqCst)
 }
 
-/// For C trees that keep their own debug_init/level setters: keep the lib's
+/// For C trees that keep their own `debug_init`/level setters: keep the lib's
 /// debug-level gating in sync.
 #[unsafe(no_mangle)]
 pub extern "C" fn aircrab_set_debug_level(level: c_int) {
@@ -119,9 +119,10 @@ pub extern "C" fn aircrab_set_debug_level(level: c_int) {
 #[unsafe(no_mangle)]
 pub extern "C" fn get_absolute_time_in_ns() -> u64 {
     let tn = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
-    (tn.tv_sec as u64)
+    tn.tv_sec
+        .cast_unsigned()
         .wrapping_mul(1_000_000_000)
-        .wrapping_add(tn.tv_nsec as u64)
+        .wrapping_add(tn.tv_nsec.cast_unsigned())
 }
 
 #[unsafe(no_mangle)]
@@ -176,13 +177,14 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::used_underscore_items)]
     fn variadic_format_and_emit_do_not_panic() {
         debug_init(2, 0, 0, 1);
         unsafe {
             _inform(c"logging.rs".as_ptr(), 1, c"hello %d %s".as_ptr(), 42, c"world".as_ptr());
             _debug(c"logging.rs".as_ptr(), 2, 1, c"dbg %x".as_ptr(), 255);
             _debug(c"logging.rs".as_ptr(), 3, 5, c"hidden %d".as_ptr(), 1); // level 5 > 2: filtered
-            _warn(c"logging.rs".as_ptr(), 4, c"warn %.2f".as_ptr(), 3.14159);
+            _warn(c"logging.rs".as_ptr(), 4, c"warn %.2f".as_ptr(), std::f64::consts::PI);
         }
     }
 }

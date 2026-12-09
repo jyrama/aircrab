@@ -1,5 +1,5 @@
-//! Verbatim port of nqptp/nqptp-utilities.c (open_sockets_at_port,
-//! debug_print_buffer, get_device_id, get_self_clock_id) behind an extern "C"
+//! Verbatim port of nqptp/nqptp-utilities.c (`open_sockets_at_port`,
+//! `debug_print_buffer`, `get_device_id`, `get_self_clock_id`) behind an extern "C"
 //! seam (`aircrab_*` symbols). Linux-only constants (targets are GNU/Linux
 //! only); unsafe is confined to this seam module.
 
@@ -39,7 +39,9 @@ pub struct SocketsOpenBundle {
     pub sockets: [SocketInfo; MAX_OPEN_SOCKETS],
 }
 
+// Field names mirror the C structs (getaddrinfo/ifaddrs/sockaddr_ll) verbatim.
 #[repr(C)]
+#[allow(clippy::struct_field_names)]
 struct AddrInfo {
     ai_flags: c_int,
     ai_family: c_int,
@@ -48,19 +50,21 @@ struct AddrInfo {
     ai_addrlen: u32,
     ai_addr: *mut c_void,
     ai_canonname: *mut c_char,
-    ai_next: *mut AddrInfo,
+    ai_next: *mut Self,
 }
 
 // Prefix of struct ifaddrs: only the fields the C original reads.
 #[repr(C)]
+#[allow(clippy::struct_field_names)]
 struct IfAddrs {
-    ifa_next: *mut IfAddrs,
+    ifa_next: *mut Self,
     ifa_name: *mut c_char,
     ifa_flags: c_uint,
     ifa_addr: *mut c_void,
 }
 
 #[repr(C)]
+#[allow(clippy::struct_field_names)]
 struct SockAddrLl {
     sll_family: u16,
     sll_protocol: u16,
@@ -72,7 +76,7 @@ struct SockAddrLl {
 }
 
 /// Safe iterator over the C-owned getaddrinfo linked list (freed by
-/// freeaddrinfo only after iteration); the single unsafe lives in next().
+/// `freeaddrinfo` only after iteration); the single `unsafe` lives in `next()`.
 struct AddrInfoIter<'a> {
     cur: *mut AddrInfo,
     _m: std::marker::PhantomData<&'a AddrInfo>,
@@ -90,7 +94,7 @@ impl<'a> Iterator for AddrInfoIter<'a> {
     }
 }
 
-/// Safe iterator over the C-owned getifaddrs linked list.
+/// Safe iterator over the C-owned `getifaddrs` linked list.
 struct IfAddrsIter<'a> {
     cur: *mut IfAddrs,
     _m: std::marker::PhantomData<&'a IfAddrs>,
@@ -109,7 +113,8 @@ impl<'a> Iterator for IfAddrsIter<'a> {
 }
 
 impl IfAddrs {
-    /// The AF_PACKET link-layer address of this entry, if it has one.
+    /// The `AF_PACKET` link-layer address of this entry, if it has one.
+    #[allow(clippy::missing_const_for_fn)]
     fn link_addr(&self) -> Option<&SockAddrLl> {
         if self.ifa_addr.is_null() {
             return None;
@@ -139,12 +144,12 @@ unsafe extern "C" {
 }
 
 /// One getaddrinfo result: open, v6-only, bind, nonblock. Returns the raw fd
-/// on success. The C original never closes these sockets, so the OwnedFd is
+/// on success. The C original never closes these sockets, so the `OwnedFd` is
 /// leaked on success (and dropped on failure, which the C leaks — observable
 /// behavior is identical since only successful sockets are recorded).
 fn try_open_one(p_ref: &AddrInfo) -> Option<c_int> {
     let owned = socket(
-        AddressFamily::from_raw(p_ref.ai_family as _),
+        AddressFamily::from_raw(u16::try_from(p_ref.ai_family).unwrap_or(0)),
         SocketType::DGRAM,
         Some(Protocol::from_raw(
             std::num::NonZeroU32::new(IPPROTO_UDP as u32).expect("IPPROTO_UDP is nonzero"),
@@ -170,7 +175,7 @@ fn try_open_one(p_ref: &AddrInfo) -> Option<c_int> {
     Some(fd)
 }
 
-/// C: open_sockets_at_port. Opens UDP sockets (IPv6 and IPv4) bound to `port`
+/// C: `open_sockets_at_port`. Opens UDP sockets (IPv6 and IPv4) bound to `port`
 /// and records them in `bundle`.
 pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut SocketsOpenBundle) {
     let hints = AddrInfo {
@@ -184,9 +189,16 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
         ai_next: std::ptr::null_mut(),
     };
     let portstr = CString::new(format!("{port}")).expect("port number has no NUL");
-    let node_ptr = node.map_or(std::ptr::null(), |n| n.as_ptr());
+    let node_ptr = node.map_or(std::ptr::null(), CStr::as_ptr);
     let mut info: *mut AddrInfo = std::ptr::null_mut();
-    let ret = unsafe { getaddrinfo(node_ptr, portstr.as_ptr(), &hints, &mut info) };
+    let ret = unsafe {
+        getaddrinfo(
+            node_ptr,
+            portstr.as_ptr(),
+            std::ptr::addr_of!(hints),
+            std::ptr::addr_of_mut!(info),
+        )
+    };
     if ret != 0 {
         let err = logging::c_str(unsafe { gai_strerror(ret) });
         logging::die(format!("getifaddrs: {err}"));
@@ -214,22 +226,22 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
         let raw = e.raw_os_error().unwrap_or(0);
         if raw == EACCES {
             logging::die(format!("nqptp does not have permission to access port {port}. It must (a) [Linux only] have been given CAP_NET_BIND_SERVICE capabilities using e.g. setcap or systemd's AmbientCapabilities, or (b) start as root."));
-        } else {
-            logging::die(format!(
-                "nqptp is unable to listen on port {port}. The error is: {raw}, \"{e}\"."
-            ));
         }
+        logging::die(format!(
+            "nqptp is unable to listen on port {port}. The error is: {raw}, \"{e}\"."
+        ));
     }
 }
 
 /// The hex-dump body the C original builds in `obf` (sender prefix plus
 /// space-separated hex bytes with " | ", " || ", " " separators).
 fn format_obf(sender: &str, buf: &[u8]) -> String {
+    use std::fmt::Write;
     let mut s = String::with_capacity(sender.len() + 1 + buf.len() * 4 + 1);
     s.push_str(sender);
     s.push(' ');
     for (i, &b) in buf.iter().enumerate() {
-        s.push_str(&format!("{b:02X}"));
+        write!(s, "{b:02X}").expect("writing to a String cannot fail");
         if i != buf.len() - 1 {
             if i % 32 == 31 {
                 s.push_str(" || ");
@@ -243,7 +255,7 @@ fn format_obf(sender: &str, buf: &[u8]) -> String {
     s
 }
 
-/// Packet-type labels from the C switch in debug_print_buffer.
+/// Packet-type labels from the C switch in `debug_print_buffer`.
 const MESSAGE_LABELS: &[(u8, &str)] = &[
     (0x10, "SYNC"),
     (0x18, "FLUP"),
@@ -252,7 +264,7 @@ const MESSAGE_LABELS: &[(u8, &str)] = &[
     (0x1C, "SGNL"),
 ];
 
-/// C: debug_print_buffer. None when hidden (debug_level() < level); known
+/// C: `debug_print_buffer`. None when hidden (`debug_level()` < level); known
 /// packet types log at `level`, anything else logs at level 1 as XXXX.
 fn debug_buffer_message(level: c_int, sender: &str, buf: &[u8]) -> Option<(c_int, String)> {
     if logging::debug_level() < level {
@@ -273,16 +285,16 @@ pub fn debug_print_buffer(level: c_int, sender: &str, buf: &[u8]) {
     }
 }
 
-/// C: get_device_id. Clears `id` up to `*int_length`, then copies the first
-/// non-loopback AF_PACKET MAC address into it. Returns 0 when one was found.
+/// C: `get_device_id`. Clears `id` up to `*int_length`, then copies the first
+/// non-loopback `AF_PACKET` MAC address into it. Returns 0 when one was found.
 pub fn get_device_id(id: &mut [u8], int_length: &mut c_int) -> c_int {
     let mut max_length = *int_length;
     let mut response = -1;
-    for b in id.iter_mut().take(max_length.max(0) as usize) {
+    for b in id.iter_mut().take(max_length.max(0).cast_unsigned() as usize) {
         *b = 0;
     }
     let mut ifaddr: *mut IfAddrs = std::ptr::null_mut();
-    if unsafe { getifaddrs(&mut ifaddr) } != -1 {
+    if unsafe { getifaddrs(std::ptr::addr_of_mut!(ifaddr)) } != -1 {
         let mut found = false;
         for ifa in (IfAddrsIter {
             cur: ifaddr,
@@ -291,19 +303,17 @@ pub fn get_device_id(id: &mut [u8], int_length: &mut c_int) -> c_int {
             if found {
                 break;
             }
-            if let Some(s) = ifa.link_addr() {
-                if logging::c_str(ifa.ifa_name) != "lo" {
-                    found = true;
-                    let halen = s.sll_halen as c_int;
-                    if max_length == 0 || halen < max_length {
-                        max_length = halen;
-                        *int_length = max_length;
-                    }
-                    let n = max_length.max(0) as usize;
-                    for i in 0..n {
-                        id[i] = s.sll_addr[i];
-                    }
+            if let Some(s) = ifa.link_addr()
+                && logging::c_str(ifa.ifa_name) != "lo"
+            {
+                found = true;
+                let halen = c_int::from(s.sll_halen);
+                if max_length == 0 || halen < max_length {
+                    max_length = halen;
+                    *int_length = max_length;
                 }
+                let n = max_length.max(0).cast_unsigned() as usize;
+                id[..n].copy_from_slice(&s.sll_addr[..n]);
             }
         }
         if found {
@@ -314,8 +324,8 @@ pub fn get_device_id(id: &mut [u8], int_length: &mut c_int) -> c_int {
     response
 }
 
-/// C: get_self_clock_id. Clock ID derived from the interface MAC, doctored to
-/// an EUI-64 when the MAC is 6 bytes (IEEE 1588 7.5.2.2.2 NOTE 2).
+/// C: `get_self_clock_id`. Clock ID derived from the interface MAC, doctored to
+/// an `EUI-64` when the MAC is 6 bytes (IEEE 1588 7.5.2.2.2 NOTE 2).
 pub fn get_self_clock_id() -> u64 {
     let mut local_clock_id_size: c_int = 8;
     let mut local_clock_id = [0u8; 8];
@@ -356,7 +366,7 @@ pub extern "C" fn aircrab_debug_print_buffer(
     buf: *mut c_char,
     buf_len: usize,
 ) {
-    let sender = logging::c_str(sender as *const c_char);
+    let sender = logging::c_str(sender.cast_const());
     if buf.is_null() && buf_len > 0 {
         return;
     }
@@ -370,7 +380,7 @@ pub extern "C" fn aircrab_get_device_id(id: *mut u8, int_length: *mut c_int) -> 
         return -1;
     }
     let max = unsafe { *int_length };
-    let slice = unsafe { std::slice::from_raw_parts_mut(id, max.max(0) as usize) };
+    let slice = unsafe { std::slice::from_raw_parts_mut(id, max.max(0).cast_unsigned() as usize) };
     let mut len = max;
     let r = get_device_id(slice, &mut len);
     unsafe { *int_length = len };
@@ -430,7 +440,7 @@ mod tests {
         assert_eq!(again, get_self_clock_id(), "clock id must be stable");
         if r == 0 {
             assert!((1..=8).contains(&len));
-            assert!(id[..len as usize].iter().any(|&b| b != 0) || len == 0);
+            assert!(id[..len.cast_unsigned() as usize].iter().any(|&b| b != 0) || len == 0);
         }
     }
 }
