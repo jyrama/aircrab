@@ -17,14 +17,19 @@
 )]
 
 use std::ffi::{CStr, c_char, c_int, c_void};
+#[cfg(not(miri))]
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{Ordering, fence};
 
+#[cfg(not(miri))]
 use rustix::mm::{MapFlags, ProtFlags};
+#[cfg(not(miri))]
 use rustix::shm::{Mode, OFlags};
 
 use crate::logging;
+#[cfg(not(miri))]
 use crate::nqptp_utilities::{AddrInfo, AddrInfoIter, freeaddrinfo, getaddrinfo};
+#[cfg(not(miri))]
 use crate::shm_ftruncate;
 
 pub const MAX_CLIENTS: usize = 16;
@@ -225,37 +230,49 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
             let smi_name = logging::c_str(name);
             logging::log_debug(2, format!("Create a shm interface named \"{smi_name}\""));
             c.shm_fd = -1;
-            let old_umask = rustix::process::umask(Mode::from_raw_mode(0));
-            let opened = rustix::shm::open(
-                unsafe { CStr::from_ptr(name) },
-                OFlags::RDWR | OFlags::CREATE,
-                Mode::from_raw_mode(0o666),
-            );
-            rustix::process::umask(old_umask);
-            let Ok(owned) = opened else {
-                logging::die(format!("cannot open shared memory \"{smi_name}\"."));
-            };
-            let fd = owned.as_raw_fd();
-            c.shm_fd = fd;
-            if shm_ftruncate(fd, std::mem::size_of::<ShmStructure>() as i64) == -1 {
-                logging::die(format!("failed to set size of shared memory \"{smi_name}\"."));
+            #[cfg(miri)]
+            {
+                let layout = std::alloc::Layout::new::<ShmStructure>();
+                let ptr = unsafe { std::alloc::alloc_zeroed(layout) }.cast::<ShmStructure>();
+                if ptr.is_null() {
+                    logging::die(format!("failed to allocate shared memory \"{smi_name}\"."));
+                }
+                c.shared_memory = ptr;
             }
-            let mapped = unsafe {
-                rustix::mm::mmap(
-                    std::ptr::null_mut(),
-                    std::mem::size_of::<ShmStructure>(),
-                    ProtFlags::READ | ProtFlags::WRITE,
-                    MapFlags::SHARED | MapFlags::LOCKED,
-                    &owned,
-                    0,
-                )
-            };
-            let Ok(ptr) = mapped else {
-                logging::die(format!("failed to mmap shared memory \"{smi_name}\"."));
-            };
-            let ptr = ptr.cast::<ShmStructure>();
-            c.shared_memory = ptr;
-            drop(owned); // close(shm_fd) after mapping, like the C original
+            #[cfg(not(miri))]
+            {
+                let old_umask = rustix::process::umask(Mode::from_raw_mode(0));
+                let opened = rustix::shm::open(
+                    unsafe { CStr::from_ptr(name) },
+                    OFlags::RDWR | OFlags::CREATE,
+                    Mode::from_raw_mode(0o666),
+                );
+                rustix::process::umask(old_umask);
+                let Ok(owned) = opened else {
+                    logging::die(format!("cannot open shared memory \"{smi_name}\"."));
+                };
+                let fd = owned.as_raw_fd();
+                c.shm_fd = fd;
+                if shm_ftruncate(fd, std::mem::size_of::<ShmStructure>() as i64) == -1 {
+                    logging::die(format!("failed to set size of shared memory \"{smi_name}\"."));
+                }
+                let mapped = unsafe {
+                    rustix::mm::mmap(
+                        std::ptr::null_mut(),
+                        std::mem::size_of::<ShmStructure>(),
+                        ProtFlags::READ | ProtFlags::WRITE,
+                        MapFlags::SHARED | MapFlags::LOCKED,
+                        &owned,
+                        0,
+                    )
+                };
+                let Ok(ptr) = mapped else {
+                    logging::die(format!("failed to mmap shared memory \"{smi_name}\"."));
+                };
+                c.shared_memory = ptr.cast::<ShmStructure>();
+                drop(owned); // close(shm_fd) after mapping, like the C original
+            }
+            let ptr = c.shared_memory;
             // zero it
             unsafe { std::ptr::write_bytes(ptr, 0, 1) };
             unsafe { (*ptr).version = NQPTP_SHM_STRUCTURES_VERSION };
@@ -281,21 +298,31 @@ pub fn delete_client(clients: &mut [ClientRecord], client_id: c_int) -> c_int {
     let c = &mut clients[client_id as usize];
     if c.shm_interface_name[0] != 0 {
         if !c.shared_memory.is_null() {
-            let r = unsafe {
-                rustix::mm::munmap(c.shared_memory.cast::<c_void>(), std::mem::size_of::<ShmStructure>())
-            };
-            if r.is_err() {
-                logging::log_debug(1, "error unmapping shared memory".to_string());
-                response = -1;
-            }
-            let name = c.shm_interface_name;
-            let name_ptr = name.as_ptr().cast::<c_char>();
-            if rustix::shm::unlink(unsafe { CStr::from_ptr(name_ptr) }).is_err() {
-                logging::log_debug(
-                    1,
-                    format!("error unlinking shared memory \"{}\".", logging::c_str(name_ptr)),
+            #[cfg(miri)]
+            unsafe {
+                std::alloc::dealloc(
+                    c.shared_memory.cast::<u8>(),
+                    std::alloc::Layout::new::<ShmStructure>(),
                 );
-                response = -1;
+            }
+            #[cfg(not(miri))]
+            {
+                let r = unsafe {
+                    rustix::mm::munmap(c.shared_memory.cast::<c_void>(), std::mem::size_of::<ShmStructure>())
+                };
+                if r.is_err() {
+                    logging::log_debug(1, "error unmapping shared memory".to_string());
+                    response = -1;
+                }
+                let name = c.shm_interface_name;
+                let name_ptr = name.as_ptr().cast::<c_char>();
+                if rustix::shm::unlink(unsafe { CStr::from_ptr(name_ptr) }).is_err() {
+                    logging::log_debug(
+                        1,
+                        format!("error unlinking shared memory \"{}\".", logging::c_str(name_ptr)),
+                    );
+                    response = -1;
+                }
             }
         }
         c.shm_interface_name[0] = 0; // remove the name to signify it's vacant
@@ -325,16 +352,8 @@ pub fn find_clock_source_record(
     -1
 }
 
-pub fn create_clock_source_record(
-    sender: *const c_char,
-    clocks: &mut [ClockSourcePrivateData],
-) -> c_int {
-    let slot = clocks.iter().position(|c| c.flags & CLOCK_IS_IN_USE == 0);
-    let Some(i) = slot else {
-        logging::log_debug(1, "Clock tables full!".to_string());
-        return -1;
-    };
-    // check its ipv4/6 family via a numeric-host getaddrinfo
+#[cfg(not(miri))]
+fn resolve_numeric_host_family(sender: *const c_char) -> Option<c_int> {
     let hints = AddrInfo {
         ai_flags: AI_NUMERICHOST,
         ai_family: AF_UNSPEC,
@@ -350,10 +369,40 @@ pub fn create_clock_source_record(
     if ret != 0 {
         let err = logging::c_str(unsafe { crate::nqptp_utilities::gai_strerror(ret) });
         logging::log_debug(1, format!("cannot getaddrinfo for ip: {err}."));
-        return -1;
+        return None;
     }
     let family = AddrInfoIter::new(res).next().map_or(0, |r| r.ai_family);
     unsafe { freeaddrinfo(res) };
+    Some(family)
+}
+
+#[cfg(miri)]
+fn resolve_numeric_host_family(sender: *const c_char) -> Option<c_int> {
+    let text = String::from_utf8_lossy(c_bytes(sender));
+    if text.contains(':') {
+        return Some(10);
+    }
+    let octets: Vec<&str> = text.split('.').collect();
+    if octets.len() == 4 && octets.iter().all(|o| o.parse::<u8>().is_ok()) {
+        Some(2)
+    } else {
+        None
+    }
+}
+
+pub fn create_clock_source_record(
+    sender: *const c_char,
+    clocks: &mut [ClockSourcePrivateData],
+) -> c_int {
+    let slot = clocks.iter().position(|c| c.flags & CLOCK_IS_IN_USE == 0);
+    let Some(i) = slot else {
+        logging::log_debug(1, "Clock tables full!".to_string());
+        return -1;
+    };
+    let Some(family) = resolve_numeric_host_family(sender) else {
+        logging::log_debug(1, format!("cannot resolve ip: \"{}\".", logging::c_str(sender)));
+        return -1;
+    };
     let c = &mut clocks[i];
     *c = ClockSourcePrivateData::EMPTY;
     let sender_bytes = c_bytes(sender);
@@ -522,7 +571,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     fn client_lifecycle() {
         let mut clients = zeroed_clients();
         assert_eq!(client_is_in_use(&clients, 0), 0);
@@ -537,7 +585,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     fn clock_source_records() {
         let mut clocks = [const { ClockSourcePrivateData::EMPTY }; MAX_CLOCKS];
         assert_eq!(find_clock_source_record(c"10.0.0.1".as_ptr(), &clocks), -1);
@@ -551,7 +598,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     fn update_master_clock_info_writes_both_records() {
         let mut clients = zeroed_clients();
         assert_eq!(get_client_id(&mut clients, c"/aircrab-test-mc".as_ptr()), 0);

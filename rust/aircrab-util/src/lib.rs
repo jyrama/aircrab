@@ -69,8 +69,17 @@ pub const fn timespec_to_ns(sec: i64, nsec: i64) -> u64 {
 /// timer path, kept for equivalence.
 #[must_use]
 pub fn get_time_now() -> u64 {
-    let tn = rustix::time::clock_gettime(rustix::time::ClockId::MonotonicRaw);
-    timespec_to_ns(tn.tv_sec, tn.tv_nsec)
+    #[cfg(miri)]
+    {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static FAKE_MONOTONIC_NS: AtomicU64 = AtomicU64::new(60_000_000_000);
+        return FAKE_MONOTONIC_NS.fetch_add(1_000_000_000, Ordering::Relaxed);
+    }
+    #[cfg(not(miri))]
+    {
+        let tn = rustix::time::clock_gettime(rustix::time::ClockId::MonotonicRaw);
+        timespec_to_ns(tn.tv_sec, tn.tv_nsec)
+    }
 }
 
 /// Like `ftruncate()`, but a no-op when the `fd` already refers to a file at
@@ -223,7 +232,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(miri, ignore)]
     fn get_time_now_is_monotonic_and_sane() {
         let t1 = get_time_now();
         let t2 = get_time_now();
@@ -234,6 +242,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn shm_ftruncate_grows_and_tolerates_large_files() {
         use std::os::fd::AsRawFd;
         let dir = std::env::temp_dir();

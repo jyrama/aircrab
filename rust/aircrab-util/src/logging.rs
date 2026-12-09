@@ -118,11 +118,18 @@ pub extern "C" fn aircrab_set_debug_level(level: c_int) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn get_absolute_time_in_ns() -> u64 {
-    let tn = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
-    tn.tv_sec
-        .cast_unsigned()
-        .wrapping_mul(1_000_000_000)
-        .wrapping_add(tn.tv_nsec.cast_unsigned())
+    #[cfg(miri)]
+    {
+        return 1_800_000_000_000_000_000;
+    }
+    #[cfg(not(miri))]
+    {
+        let tn = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
+        tn.tv_sec
+            .cast_unsigned()
+            .wrapping_mul(1_000_000_000)
+            .wrapping_add(tn.tv_nsec.cast_unsigned())
+    }
 }
 
 #[unsafe(no_mangle)]
