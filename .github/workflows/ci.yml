@@ -18,6 +18,23 @@ permissions:
   contents: read
 
 jobs:
+  clippy:
+    name: clippy (pedantic + nursery, warnings denied)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      # Same rustup pattern as the harness job; stable toolchain (project rule: Rust >= 1.99).
+      - name: Install Rust toolchain (rustup, minimal profile)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install clippy component
+        run: rustup component add clippy
+      # Default lints fail the build; pedantic + nursery are also denied so new
+      # code is held to the strictest set from day one.
+      - name: cargo clippy
+        run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings -W clippy::pedantic -W clippy::nursery
+
   harness:
     name: abi + nqptp harness (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}

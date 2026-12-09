@@ -47,8 +47,13 @@ fn to_c(s: &str) -> CString {
     CString::new(s).unwrap_or_else(|_| CString::new("").expect("empty CString"))
 }
 
+/// # Safety
+/// `argv` must be null or point to `argc` valid C string pointers;
+/// `should_exit` must point to a writable `c_int`.
+// argc/argv mirror the C prototype; similar_names is unavoidable here.
+#[allow(clippy::similar_names)]
 #[unsafe(no_mangle)]
-pub extern "C" fn aircrab_parse_options(
+pub unsafe extern "C" fn aircrab_parse_options(
     argc: c_int,
     argv: *const *const c_char,
     should_exit: *mut c_int,
@@ -57,21 +62,21 @@ pub extern "C" fn aircrab_parse_options(
     let prog = if argv.is_null() {
         "shairport-sync".to_string()
     } else {
-        let p0 = unsafe { *argv };
-        if p0.is_null() {
+        let argv0 = unsafe { *argv };
+        if argv0.is_null() {
             "shairport-sync".to_string()
         } else {
-            unsafe { CStr::from_ptr(p0) }.to_string_lossy().into_owned()
+            unsafe { CStr::from_ptr(argv0) }.to_string_lossy().into_owned()
         }
     };
     let mut args: Vec<String> = Vec::new();
     if !argv.is_null() {
         for i in 1..argc.max(0) {
-            let p = unsafe { *argv.add(i as usize) };
-            if p.is_null() {
+            let elem = unsafe { *argv.add(i.cast_unsigned() as usize) };
+            if elem.is_null() {
                 break;
             }
-            args.push(unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned());
+            args.push(unsafe { CStr::from_ptr(elem) }.to_string_lossy().into_owned());
         }
     }
     let mut full = vec![prog];
@@ -104,7 +109,7 @@ pub extern "C" fn aircrab_parse_options(
         Err(e) => {
             let _ = e.print();
             unsafe { *should_exit = 1 };
-            if e.use_stderr() { 1 } else { 0 }
+            i32::from(e.use_stderr())
         }
     }
 }

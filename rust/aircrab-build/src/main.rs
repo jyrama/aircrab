@@ -1,5 +1,5 @@
 //! Build scripting for the nqptp harnesses: compiles the C tree / differential
-//! harness with cc and drives cargo for the Rust staticlibs.
+//! harness with `cc` and drives cargo for the Rust staticlibs.
 //! Invoked by nqptp/harness/run.py.
 
 use std::path::{Path, PathBuf};
@@ -18,12 +18,12 @@ struct Cli {
 enum Command_ {
     /// Build nqptp from the C tree into nqptp/harness/build/nqptp
     Nqptp,
-    /// Build nqptp against the Rust seam (general_utilities_shim.c +
-    /// nqptp_utilities_shim.c + staticlib; the staticlib also provides the
-    /// debug.h logging symbols, so general-utilities.c, nqptp-utilities.c and
-    /// debug.c are not compiled) into nqptp/harness/build-rust/nqptp
+    /// Build nqptp against the Rust seam (`general_utilities_shim.c` +
+    /// `nqptp_utilities_shim.c` + staticlib; the staticlib also provides the
+    /// `debug.h` logging symbols, so `general-utilities.c`, `nqptp-utilities.c`
+    /// and `debug.c` are not compiled) into nqptp/harness/build-rust/nqptp
     NqptpRust,
-    /// Build the C-vs-Rust differential harness into nqptp/harness/build/util_harness
+    /// Build the C-vs-Rust differential harness into `nqptp/harness/build/util_harness`
     UtilHarness,
 }
 
@@ -95,7 +95,7 @@ fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, extra_source
         cmd.arg("-lpthread").arg("-ldl").arg("-lm");
     }
     let status = cmd.status().expect("failed to run cc");
-    assert!(status.success(), "cc failed building {}", binary);
+    assert!(status.success(), "cc failed building {binary}");
 }
 
 fn main() {
