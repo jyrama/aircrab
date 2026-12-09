@@ -94,6 +94,38 @@ fn c_str_lossy(p: *const c_char) -> String {
     }
 }
 
+/// One getaddrinfo result: open, v6-only, bind, nonblock. Returns the raw fd
+/// on success. The C original never closes these sockets, so the OwnedFd is
+/// leaked on success (and dropped on failure, which the C leaks — observable
+/// behavior is identical since only successful sockets are recorded).
+fn try_open_one(p_ref: &AddrInfo) -> Option<c_int> {
+    let owned = socket(
+        AddressFamily::from_raw(p_ref.ai_family as _),
+        SocketType::DGRAM,
+        Some(Protocol::from_raw(
+            std::num::NonZeroU32::new(IPPROTO_UDP as u32).expect("IPPROTO_UDP is nonzero"),
+        )),
+    )
+    .ok()?;
+    // Linux defines IPV6_V6ONLY: always set it on v6 sockets.
+    if p_ref.ai_family == AF_INET6 {
+        set_ipv6_v6only(&owned, true).ok()?;
+    }
+    let addr = unsafe {
+        SocketAddrAny::read(
+            p_ref.ai_addr as *const SocketAddrStorage,
+            p_ref.ai_addrlen as SocketAddrLen,
+        )
+    };
+    bind(&owned, &addr).ok()?;
+    if let Ok(flags) = fcntl_getfl(&owned) {
+        let _ = fcntl_setfl(&owned, flags | OFlags::NONBLOCK);
+    }
+    let fd = owned.as_raw_fd();
+    std::mem::forget(owned);
+    Some(fd)
+}
+
 /// C: open_sockets_at_port. Opens UDP sockets (IPv6 and IPv4) bound to `port`
 /// and records them in `bundle`.
 pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut SocketsOpenBundle) {
@@ -120,43 +152,15 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
     let mut p = info;
     while !p.is_null() {
         let p_ref = unsafe { &*p };
-        let mut ret = 0;
-        if let Ok(owned) = socket(
-            AddressFamily::from_raw(p_ref.ai_family as _),
-            SocketType::DGRAM,
-            Some(Protocol::from_raw(
-                std::num::NonZeroU32::new(IPPROTO_UDP as u32).expect("IPPROTO_UDP is nonzero"),
-            )),
-        ) {
-            let fd = owned.as_raw_fd();
-            // Linux defines IPV6_V6ONLY: always set it on v6 sockets.
-            if p_ref.ai_family == AF_INET6 && set_ipv6_v6only(&owned, true).is_err() {
-                ret = -1;
-            }
-            if ret == 0 {
-                let addr = unsafe {
-                    SocketAddrAny::read(
-                        p_ref.ai_addr as *const SocketAddrStorage,
-                        p_ref.ai_addrlen as SocketAddrLen,
-                    )
-                };
-                if bind(&owned, &addr).is_err() {
-                    ret = -1;
-                }
-            }
-            if let Ok(flags) = fcntl_getfl(&owned) {
-                let _ = fcntl_setfl(&owned, flags | OFlags::NONBLOCK);
-            }
-            if ret == 0 {
-                let idx = bundle.sockets_open as usize;
-                bundle.sockets[idx].number = fd;
-                bundle.sockets[idx].port = port;
-                bundle.sockets[idx].family = p_ref.ai_family;
-                bundle.sockets_open += 1;
-                sockets_opened += 1;
-            }
-            // the C original never closes these sockets: keep the raw fd
-            std::mem::forget(owned);
+        if let Some(fd) = try_open_one(p_ref) {
+            let idx = bundle.sockets_open as usize;
+            bundle.sockets[idx] = SocketInfo {
+                number: fd,
+                port,
+                family: p_ref.ai_family,
+            };
+            bundle.sockets_open += 1;
+            sockets_opened += 1;
         }
         p = p_ref.ai_next;
     }
