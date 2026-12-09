@@ -8,15 +8,6 @@ mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};
 
-use logging::{TimeSpec, clock_gettime};
-
-// Linux clock id for CLOCK_MONOTONIC_RAW (targets are GNU/Linux only).
-const CLOCK_MONOTONIC_RAW: c_int = 4;
-
-unsafe extern "C" {
-    fn ftruncate(fd: c_int, length: c_long) -> c_int;
-}
-
 /// Write `num` as 8 big-endian bytes into `out` (C: hcton64).
 pub fn hcton64(num: u64, out: &mut [u8]) {
     out[..8].copy_from_slice(&num.to_be_bytes());
@@ -63,25 +54,31 @@ pub fn timespec_to_ns(tv_sec: i64, tv_nsec: i64) -> u64 {
 /// timespec_to_ns: verbatim copy of the distrusted original timer path, kept
 /// for equivalence.
 pub fn get_time_now() -> u64 {
-    let mut tn = TimeSpec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    unsafe { clock_gettime(CLOCK_MONOTONIC_RAW, &mut tn) };
+    let tn = rustix::time::clock_gettime(rustix::time::ClockId::MonotonicRaw);
     timespec_to_ns(tn.tv_sec, tn.tv_nsec)
 }
 
 /// Like ftruncate(), but a no-op when the fd already refers to a file at
 /// least `length` bytes (C: shm_ftruncate). Does not close `fd`.
 pub fn shm_ftruncate(fd: c_int, length: c_long) -> c_int {
-    use std::os::fd::FromRawFd;
+    use std::os::fd::{BorrowedFd, FromRawFd};
+    let ftruncate = |fd: c_int| -> c_int {
+        if fd < 0 {
+            return -1;
+        }
+        let borrowed = unsafe { BorrowedFd::borrow_raw(fd) };
+        match rustix::fs::ftruncate(borrowed, length as u64) {
+            Ok(()) => 0,
+            Err(_) => -1,
+        }
+    };
     if fd < 0 {
-        return unsafe { ftruncate(fd, length) };
+        return ftruncate(fd);
     }
     let file = unsafe { std::fs::File::from_raw_fd(fd) };
     let result = match file.metadata() {
         Ok(md) if (md.len() as i128) >= (length as i128) => 0,
-        _ => unsafe { ftruncate(fd, length) },
+        _ => ftruncate(fd),
     };
     std::mem::forget(file);
     result

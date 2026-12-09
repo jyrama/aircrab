@@ -4,22 +4,24 @@
 //! only); unsafe is confined to this seam module.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
+use std::os::fd::AsRawFd;
+
+use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+use rustix::net::addr::{SocketAddrLen, SocketAddrStorage};
+use rustix::net::sockopt::set_ipv6_v6only;
+use rustix::net::{AddressFamily, Protocol, SocketAddrAny, SocketType, bind, socket};
 
 use crate::logging;
 use crate::nctoh64;
 
-// Linux constants.
+// Linux constants (only the ones the hand-rolled getaddrinfo/getifaddrs
+// externs below still need; sockets/fcntl go through rustix).
 const AF_UNSPEC: c_int = 0;
 const AF_INET6: c_int = 10;
 const AF_PACKET: u16 = 17;
 const SOCK_DGRAM: c_int = 2;
 const IPPROTO_UDP: c_int = 17;
-const IPPROTO_IPV6: c_int = 41;
 const AI_PASSIVE: c_int = 1;
-const IPV6_V6ONLY: c_int = 26;
-const F_GETFL: c_int = 3;
-const F_SETFL: c_int = 4;
-const O_NONBLOCK: c_int = 0o4000;
 const EACCES: c_int = 13;
 
 pub const MAX_OPEN_SOCKETS: usize = 16;
@@ -69,6 +71,8 @@ struct SockAddrLl {
     sll_addr: [u8; 8],
 }
 
+// getaddrinfo/getifaddrs are not covered by rustix or nix, so they stay as
+// hand-rolled externs (the only remaining ones in this module).
 unsafe extern "C" {
     fn getaddrinfo(
         node: *const c_char,
@@ -78,18 +82,8 @@ unsafe extern "C" {
     ) -> c_int;
     fn freeaddrinfo(res: *mut AddrInfo);
     fn gai_strerror(e: c_int) -> *const c_char;
-    fn socket(domain: c_int, ty: c_int, protocol: c_int) -> c_int;
-    fn setsockopt(fd: c_int, level: c_int, name: c_int, value: *const c_void, len: u32) -> c_int;
-    fn bind(fd: c_int, addr: *const c_void, len: u32) -> c_int;
-    fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
     fn getifaddrs(ifap: *mut *mut IfAddrs) -> c_int;
     fn freeifaddrs(ifa: *mut IfAddrs);
-    fn __errno_location() -> *mut c_int;
-    fn strerror(e: c_int) -> *const c_char;
-}
-
-fn errno() -> c_int {
-    unsafe { *__errno_location() }
 }
 
 fn c_str_lossy(p: *const c_char) -> String {
@@ -127,26 +121,32 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
     while !p.is_null() {
         let p_ref = unsafe { &*p };
         let mut ret = 0;
-        let fd = unsafe { socket(p_ref.ai_family, p_ref.ai_socktype, IPPROTO_UDP) };
-        let yes: c_int = 1;
-        if fd != -1 {
+        if let Ok(owned) = socket(
+            AddressFamily::from_raw(p_ref.ai_family as _),
+            SocketType::DGRAM,
+            Some(Protocol::from_raw(
+                std::num::NonZeroU32::new(IPPROTO_UDP as u32).expect("IPPROTO_UDP is nonzero"),
+            )),
+        ) {
+            let fd = owned.as_raw_fd();
             // Linux defines IPV6_V6ONLY: always set it on v6 sockets.
-            if p_ref.ai_family == AF_INET6 {
-                ret |= unsafe {
-                    setsockopt(
-                        fd,
-                        IPPROTO_IPV6,
-                        IPV6_V6ONLY,
-                        &yes as *const c_int as *const c_void,
-                        std::mem::size_of::<c_int>() as u32,
-                    )
-                };
+            if p_ref.ai_family == AF_INET6 && set_ipv6_v6only(&owned, true).is_err() {
+                ret = -1;
             }
             if ret == 0 {
-                ret = unsafe { bind(fd, p_ref.ai_addr, p_ref.ai_addrlen) };
+                let addr = unsafe {
+                    SocketAddrAny::read(
+                        p_ref.ai_addr as *const SocketAddrStorage,
+                        p_ref.ai_addrlen as SocketAddrLen,
+                    )
+                };
+                if bind(&owned, &addr).is_err() {
+                    ret = -1;
+                }
             }
-            let flags = unsafe { fcntl(fd, F_GETFL) };
-            unsafe { fcntl(fd, F_SETFL, flags | O_NONBLOCK) };
+            if let Ok(flags) = fcntl_getfl(&owned) {
+                let _ = fcntl_setfl(&owned, flags | OFlags::NONBLOCK);
+            }
             if ret == 0 {
                 let idx = bundle.sockets_open as usize;
                 bundle.sockets[idx].number = fd;
@@ -155,18 +155,20 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
                 bundle.sockets_open += 1;
                 sockets_opened += 1;
             }
+            // the C original never closes these sockets: keep the raw fd
+            std::mem::forget(owned);
         }
         p = p_ref.ai_next;
     }
     unsafe { freeaddrinfo(info) };
     if sockets_opened == 0 {
-        let e = errno();
-        if e == EACCES {
+        let e = std::io::Error::last_os_error();
+        let raw = e.raw_os_error().unwrap_or(0);
+        if raw == EACCES {
             logging::die(format!("nqptp does not have permission to access port {port}. It must (a) [Linux only] have been given CAP_NET_BIND_SERVICE capabilities using e.g. setcap or systemd's AmbientCapabilities, or (b) start as root."));
         } else {
-            let err = c_str_lossy(unsafe { strerror(e) });
             logging::die(format!(
-                "nqptp is unable to listen on port {port}. The error is: {e}, \"{err}\"."
+                "nqptp is unable to listen on port {port}. The error is: {raw}, \"{e}\"."
             ));
         }
     }
