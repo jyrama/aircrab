@@ -4,9 +4,14 @@
 //! (`aircrab_*` symbols) so the C trees can call in without symbol collisions.
 
 pub(crate) mod logging;
-mod nqptp_utilities;
+pub(crate) mod nqptp_clock_sources;
+pub(crate) mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};
+
+/// Serializes tests that mutate the global debug level.
+#[cfg(test)]
+pub(crate) static DEBUG_LEVEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Write `num` as 8 big-endian bytes into `out` (C: hcton64).
 pub fn hcton64(num: u64, out: &mut [u8]) {

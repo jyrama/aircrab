@@ -42,15 +42,15 @@ pub struct SocketsOpenBundle {
 // Field names mirror the C structs (getaddrinfo/ifaddrs/sockaddr_ll) verbatim.
 #[repr(C)]
 #[allow(clippy::struct_field_names)]
-struct AddrInfo {
-    ai_flags: c_int,
-    ai_family: c_int,
-    ai_socktype: c_int,
-    ai_protocol: c_int,
-    ai_addrlen: u32,
-    ai_addr: *mut c_void,
-    ai_canonname: *mut c_char,
-    ai_next: *mut Self,
+pub struct AddrInfo {
+    pub ai_flags: c_int,
+    pub ai_family: c_int,
+    pub ai_socktype: c_int,
+    pub ai_protocol: c_int,
+    pub ai_addrlen: u32,
+    pub ai_addr: *mut c_void,
+    pub ai_canonname: *mut c_char,
+    pub ai_next: *mut Self,
 }
 
 // Prefix of struct ifaddrs: only the fields the C original reads.
@@ -77,9 +77,15 @@ struct SockAddrLl {
 
 /// Safe iterator over the C-owned getaddrinfo linked list (freed by
 /// `freeaddrinfo` only after iteration); the single `unsafe` lives in `next()`.
-struct AddrInfoIter<'a> {
+pub struct AddrInfoIter<'a> {
     cur: *mut AddrInfo,
     _m: std::marker::PhantomData<&'a AddrInfo>,
+}
+
+impl AddrInfoIter<'_> {
+    pub const fn new(head: *mut AddrInfo) -> Self {
+        Self { cur: head, _m: std::marker::PhantomData }
+    }
 }
 
 impl<'a> Iterator for AddrInfoIter<'a> {
@@ -131,14 +137,14 @@ impl IfAddrs {
 // getaddrinfo/getifaddrs are not covered by rustix or nix, so they stay as
 // hand-rolled externs (the only remaining ones in this module).
 unsafe extern "C" {
-    fn getaddrinfo(
+    pub fn getaddrinfo(
         node: *const c_char,
         service: *const c_char,
         hints: *const AddrInfo,
         res: *mut *mut AddrInfo,
     ) -> c_int;
-    fn freeaddrinfo(res: *mut AddrInfo);
-    fn gai_strerror(e: c_int) -> *const c_char;
+    pub fn freeaddrinfo(res: *mut AddrInfo);
+    pub fn gai_strerror(e: c_int) -> *const c_char;
     fn getifaddrs(ifap: *mut *mut IfAddrs) -> c_int;
     fn freeifaddrs(ifa: *mut IfAddrs);
 }
@@ -205,10 +211,7 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
     }
 
     let mut sockets_opened: c_int = 0;
-    for p_ref in (AddrInfoIter {
-        cur: info,
-        _m: std::marker::PhantomData,
-    }) {
+    for p_ref in AddrInfoIter::new(info) {
         if let Some(fd) = try_open_one(p_ref) {
             let idx = bundle.sockets_open as usize;
             bundle.sockets[idx] = SocketInfo {
@@ -416,6 +419,7 @@ mod tests {
 
     #[test]
     fn message_type_prefixes() {
+        let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
         logging::debug_init(9, 0, 0, 0);
         for &(first, label) in MESSAGE_LABELS {
             let (lvl, msg) =

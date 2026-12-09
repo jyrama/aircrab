@@ -17,7 +17,7 @@ in-process statime-based PTP client inside the Rust shairport-sync.
 | Path | Purpose |
 | --- | --- |
 | `abi/` | Canonical shm ABI header (SMI v11) + consistency/layout checks. ABI changes bump `NQPTP_SHM_STRUCTURES_VERSION` and update all copies. |
-| `nqptp/` | Legacy C tree, built against the Rust seam (`general_utilities_shim.c` + `nqptp_utilities_shim.c` + `libaircrab_util.a`) + `harness/` (shm/control-port tests; `--ptp-ports=E,G` for unprivileged runs). |
+| `nqptp/` | Legacy C tree, built against the Rust seam (`general_utilities_shim.c` + `nqptp_utilities_shim.c` + `nqptp_clock_sources_shim.c` + `libaircrab_util.a`) + `harness/` (shm/control-port tests; `--ptp-ports=E,G` for unprivileged runs). |
 | `shairport-sync/` | Legacy C tree (logging routed through `aircrab-util`) + `tests/golden_cli/` (CLI matrix `matrix.txt`, `harness.sh`, goldplate cases `goldplate.d/`). |
 | `rust/` | Cargo workspace for the ported Rust code: `aircrab-cli` (clap CLI parser, staticlib linked into the shairport-sync build via `shairport-sync/aircrab_bridge.c`), `aircrab-util` (shared utils + tracing-subscriber logging, staticlib linked into BOTH binaries), `aircrab-build` (build tooling for the nqptp harnesses). |
 | `shell.nix` | Dev shell with all build deps; nixpkgs pinned by lon (`lon.nix`/`lon.lock`, SRI; `LON_OVERRIDE_nixpkgs` for local overrides). |

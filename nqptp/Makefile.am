@@ -1,9 +1,9 @@
 bin_PROGRAMS = nqptp
-# general-utilities.c, nqptp-utilities.c and debug.c are replaced by the Rust
-# seam: general_utilities_shim.c and nqptp_utilities_shim.c forward to the
+# general-utilities.c, nqptp-utilities.c, nqptp-clock-sources.c and debug.c
+# are replaced by the Rust seam: the *_shim.c files forward to the
 # aircrab-util staticlib, which also provides the debug.h logging symbols
 # (tracing-subscriber backed).
-nqptp_SOURCES = nqptp.c nqptp-clock-sources.c nqptp-message-handlers.c general_utilities_shim.c nqptp_utilities_shim.c
+nqptp_SOURCES = nqptp.c nqptp-message-handlers.c general_utilities_shim.c nqptp_utilities_shim.c nqptp_clock_sources_shim.c
 man_MANS = nqptp.8
 
 AM_CFLAGS = -fno-common -Wall -Wextra -pthread --include=config.h

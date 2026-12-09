@@ -163,6 +163,7 @@ mod tests {
 
     #[test]
     fn debug_level_roundtrip() {
+        let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
         debug_init(3, 0, 0, 1);
         assert_eq!(debug_level(), 3);
         debug_init(0, 0, 0, 1);
@@ -179,6 +180,7 @@ mod tests {
     #[test]
     #[allow(clippy::used_underscore_items)]
     fn variadic_format_and_emit_do_not_panic() {
+        let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
         debug_init(2, 0, 0, 1);
         unsafe {
             _inform(c"logging.rs".as_ptr(), 1, c"hello %d %s".as_ptr(), 42, c"world".as_ptr());
