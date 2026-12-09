@@ -436,6 +436,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn device_id_and_clock_id_are_consistent() {
         let mut len: c_int = 64;
         let mut id = [0xAAu8; 64];

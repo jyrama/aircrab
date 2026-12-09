@@ -178,6 +178,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     #[allow(clippy::used_underscore_items)]
     fn variadic_format_and_emit_do_not_panic() {
         let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();

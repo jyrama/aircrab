@@ -35,6 +35,28 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings -W clippy::pedantic -W clippy::nursery
 
+  miri:
+    # Warning level only (Miri is still experimental): a failure annotates the
+    # run without failing the workflow. x86_64 only -- Miri has no aarch64 host.
+    name: miri (UB check, warning only)
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      # Miri requires a nightly toolchain; the project's stable >= 1.99 rule
+      # applies to the shipped build, not to this nightly-only check.
+      - name: Install Rust nightly toolchain (rustup, minimal profile)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain nightly
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install miri + rust-src components
+        run: rustup component add miri rust-src
+      # Isolation is disabled because several unit tests touch the real
+      # clock/filesystem; UB checking of the Rust code is unaffected. Tests that
+      # call C foreign functions are skipped via #[cfg_attr(miri, ignore)].
+      - name: cargo miri test
+        run: MIRIFLAGS=-Zmiri-disable-isolation cargo miri test --manifest-path rust/Cargo.toml --workspace
+
   harness:
     name: abi + nqptp harness (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
