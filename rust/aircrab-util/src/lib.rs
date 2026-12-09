@@ -223,6 +223,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn get_time_now_is_monotonic_and_sane() {
         let t1 = get_time_now();
         let t2 = get_time_now();

@@ -522,6 +522,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn client_lifecycle() {
         let mut clients = zeroed_clients();
         assert_eq!(client_is_in_use(&clients, 0), 0);
@@ -536,6 +537,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn clock_source_records() {
         let mut clocks = [const { ClockSourcePrivateData::EMPTY }; MAX_CLOCKS];
         assert_eq!(find_clock_source_record(c"10.0.0.1".as_ptr(), &clocks), -1);
@@ -549,6 +551,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn update_master_clock_info_writes_both_records() {
         let mut clients = zeroed_clients();
         assert_eq!(get_client_id(&mut clients, c"/aircrab-test-mc".as_ptr()), 0);
