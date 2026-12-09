@@ -76,6 +76,7 @@ fn base_cc(nqptp: &Path, out: &Path) -> Command {
     cmd
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, clock_sources_src: &Path, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
     let mut cmd = base_cc(nqptp, out);
     cmd.arg("-o")

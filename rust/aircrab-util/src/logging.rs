@@ -150,11 +150,8 @@ pub unsafe extern "C" fn _debug(filename: *const c_char, linenumber: c_int, leve
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-
-    /// Serializes tests that mutate the global DEBUG_LEVEL.
-    pub(crate) static DEBUG_LEVEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn debug_visibility_matches_c() {
@@ -166,7 +163,7 @@ pub(crate) mod tests {
 
     #[test]
     fn debug_level_roundtrip() {
-        let _g = DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
+        let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
         debug_init(3, 0, 0, 1);
         assert_eq!(debug_level(), 3);
         debug_init(0, 0, 0, 1);
@@ -183,7 +180,7 @@ pub(crate) mod tests {
     #[test]
     #[allow(clippy::used_underscore_items)]
     fn variadic_format_and_emit_do_not_panic() {
-        let _g = DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
+        let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
         debug_init(2, 0, 0, 1);
         unsafe {
             _inform(c"logging.rs".as_ptr(), 1, c"hello %d %s".as_ptr(), 42, c"world".as_ptr());

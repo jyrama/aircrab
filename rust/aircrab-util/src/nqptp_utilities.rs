@@ -41,28 +41,16 @@ pub struct SocketsOpenBundle {
 
 // Field names mirror the C structs (getaddrinfo/ifaddrs/sockaddr_ll) verbatim.
 #[repr(C)]
-<<<<<<< HEAD
 #[allow(clippy::struct_field_names)]
-struct AddrInfo {
-    ai_flags: c_int,
-    ai_family: c_int,
-    ai_socktype: c_int,
-    ai_protocol: c_int,
-    ai_addrlen: u32,
-    ai_addr: *mut c_void,
-    ai_canonname: *mut c_char,
-    ai_next: *mut Self,
-=======
-pub(crate) struct AddrInfo {
-    pub(crate) ai_flags: c_int,
-    pub(crate) ai_family: c_int,
-    pub(crate) ai_socktype: c_int,
-    pub(crate) ai_protocol: c_int,
-    pub(crate) ai_addrlen: u32,
-    pub(crate) ai_addr: *mut c_void,
-    pub(crate) ai_canonname: *mut c_char,
-    pub(crate) ai_next: *mut AddrInfo,
->>>>>>> d5b99bf (nqptp: port nqptp-clock-sources.c to Rust with differential + seam harnesses)
+pub struct AddrInfo {
+    pub ai_flags: c_int,
+    pub ai_family: c_int,
+    pub ai_socktype: c_int,
+    pub ai_protocol: c_int,
+    pub ai_addrlen: u32,
+    pub ai_addr: *mut c_void,
+    pub ai_canonname: *mut c_char,
+    pub ai_next: *mut Self,
 }
 
 // Prefix of struct ifaddrs: only the fields the C original reads.
@@ -88,19 +76,14 @@ struct SockAddrLl {
 }
 
 /// Safe iterator over the C-owned getaddrinfo linked list (freed by
-<<<<<<< HEAD
 /// `freeaddrinfo` only after iteration); the single `unsafe` lives in `next()`.
-struct AddrInfoIter<'a> {
-=======
-/// freeaddrinfo only after iteration); the single unsafe lives in next().
-pub(crate) struct AddrInfoIter<'a> {
->>>>>>> d5b99bf (nqptp: port nqptp-clock-sources.c to Rust with differential + seam harnesses)
+pub struct AddrInfoIter<'a> {
     cur: *mut AddrInfo,
     _m: std::marker::PhantomData<&'a AddrInfo>,
 }
 
-impl<'a> AddrInfoIter<'a> {
-    pub(crate) fn new(head: *mut AddrInfo) -> Self {
+impl AddrInfoIter<'_> {
+    pub const fn new(head: *mut AddrInfo) -> Self {
         Self { cur: head, _m: std::marker::PhantomData }
     }
 }
@@ -154,14 +137,14 @@ impl IfAddrs {
 // getaddrinfo/getifaddrs are not covered by rustix or nix, so they stay as
 // hand-rolled externs (the only remaining ones in this module).
 unsafe extern "C" {
-    pub(crate) fn getaddrinfo(
+    pub fn getaddrinfo(
         node: *const c_char,
         service: *const c_char,
         hints: *const AddrInfo,
         res: *mut *mut AddrInfo,
     ) -> c_int;
-    pub(crate) fn freeaddrinfo(res: *mut AddrInfo);
-    pub(crate) fn gai_strerror(e: c_int) -> *const c_char;
+    pub fn freeaddrinfo(res: *mut AddrInfo);
+    pub fn gai_strerror(e: c_int) -> *const c_char;
     fn getifaddrs(ifap: *mut *mut IfAddrs) -> c_int;
     fn freeifaddrs(ifa: *mut IfAddrs);
 }
@@ -436,7 +419,7 @@ mod tests {
 
     #[test]
     fn message_type_prefixes() {
-        let _g = logging::tests::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
+        let _g = crate::DEBUG_LEVEL_TEST_LOCK.lock().unwrap();
         logging::debug_init(9, 0, 0, 0);
         for &(first, label) in MESSAGE_LABELS {
             let (lvl, msg) =

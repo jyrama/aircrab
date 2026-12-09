@@ -2,9 +2,19 @@
 //! per-client clock-source records) behind an extern "C" seam (`aircrab_*`
 //! symbols). The `clients[]` array itself stays a C global in the shim; the
 //! Rust functions take it as a pointer. shm/mmap/umask go through rustix;
-//! getaddrinfo is shared with nqptp_utilities (hand-rolled extern, not covered
-//! by rustix/nix). Struct layouts mirror nqptp-shm-structures.h /
-//! nqptp-clock-sources.h exactly (the shm_structure one is the SMI v11 ABI).
+//! getaddrinfo is shared with `nqptp_utilities` (hand-rolled extern, not covered
+//! by `rustix`/`nix`). Struct layouts mirror nqptp-shm-structures.h /
+//! nqptp-clock-sources.h exactly (the `shm_structure` one is the SMI v11 ABI).
+
+// C-ABI seam code: index/pointer casts are inherent to the FFI boundary.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::ptr_cast_constness,
+    clippy::missing_const_for_fn,
+    clippy::option_if_let_else
+)]
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::os::fd::AsRawFd;
@@ -74,6 +84,7 @@ pub struct ClockSourcePrivateData {
 }
 
 impl ClockSourcePrivateData {
+    #[allow(dead_code)] // used by the shim-side init and tests
     const EMPTY: Self = Self {
         ip: [0; 64],
         family: 0,
@@ -115,6 +126,7 @@ pub struct ClientRecord {
 }
 
 impl ClientRecord {
+    #[allow(dead_code)] // used by the shim-side init and tests
     const EMPTY: Self = Self {
         shm_fd: 0,
         shared_memory: std::ptr::null_mut(),
@@ -163,7 +175,7 @@ fn c_strcasecmp(a: *const c_char, b: &[u8]) -> bool {
 
 pub fn get_client_name(clients: &[ClientRecord], client_id: c_int) -> *const c_char {
     if (0..MAX_CLIENTS as c_int).contains(&client_id) {
-        clients[client_id as usize].shm_interface_name.as_ptr() as *const c_char
+        clients[client_id as usize].shm_interface_name.as_ptr().cast::<c_char>()
     } else {
         c"".as_ptr()
     }
@@ -171,7 +183,7 @@ pub fn get_client_name(clients: &[ClientRecord], client_id: c_int) -> *const c_c
 
 pub fn client_is_in_use(clients: &[ClientRecord], client_id: c_int) -> c_int {
     if (0..MAX_CLIENTS as c_int).contains(&client_id) {
-        (clients[client_id as usize].shm_interface_name[0] != 0) as c_int
+        c_int::from(clients[client_id as usize].shm_interface_name[0] != 0)
     } else {
         0
     }
@@ -199,7 +211,14 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
     if response == -1 {
         // no match, so create one in the first vacant slot
         let slot = clients.iter().position(|c| c.shm_interface_name[0] == 0);
-        if let Some(i) = slot {
+        let Some(i) = slot else {
+            logging::log_debug(
+                1,
+                format!("could not create a client record for client \"{}\".", logging::c_str(name)),
+            );
+            return -1;
+        };
+        {
             response = i as c_int;
             let c = &mut clients[i];
             c_strncpy(&mut c.shm_interface_name, name_bytes);
@@ -213,9 +232,8 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
                 Mode::from_raw_mode(0o666),
             );
             rustix::process::umask(old_umask);
-            let owned = match opened {
-                Ok(fd) => fd,
-                Err(_) => logging::die(format!("cannot open shared memory \"{smi_name}\".")),
+            let Ok(owned) = opened else {
+                logging::die(format!("cannot open shared memory \"{smi_name}\"."));
             };
             let fd = owned.as_raw_fd();
             c.shm_fd = fd;
@@ -232,10 +250,10 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
                     0,
                 )
             };
-            let ptr = match mapped {
-                Ok(p) => p as *mut ShmStructure,
-                Err(_) => logging::die(format!("failed to mmap shared memory \"{smi_name}\".")),
+            let Ok(ptr) = mapped else {
+                logging::die(format!("failed to mmap shared memory \"{smi_name}\"."));
             };
+            let ptr = ptr.cast::<ShmStructure>();
             c.shared_memory = ptr;
             drop(owned); // close(shm_fd) after mapping, like the C original
             // zero it
@@ -246,11 +264,6 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
             c.clock_is_active = 0;
             c.clock_validity_expiration_time = 0;
             c.reset_clock_smoothing = 0;
-        } else {
-            logging::log_debug(
-                1,
-                format!("could not create a client record for client \"{}\".", logging::c_str(name)),
-            );
         }
     }
     logging::log_debug(
@@ -269,17 +282,18 @@ pub fn delete_client(clients: &mut [ClientRecord], client_id: c_int) -> c_int {
     if c.shm_interface_name[0] != 0 {
         if !c.shared_memory.is_null() {
             let r = unsafe {
-                rustix::mm::munmap(c.shared_memory as *mut c_void, std::mem::size_of::<ShmStructure>())
+                rustix::mm::munmap(c.shared_memory.cast::<c_void>(), std::mem::size_of::<ShmStructure>())
             };
             if r.is_err() {
                 logging::log_debug(1, "error unmapping shared memory".to_string());
                 response = -1;
             }
             let name = c.shm_interface_name;
-            if rustix::shm::unlink(unsafe { CStr::from_ptr(name.as_ptr() as *const c_char) }).is_err() {
+            let name_ptr = name.as_ptr().cast::<c_char>();
+            if rustix::shm::unlink(unsafe { CStr::from_ptr(name_ptr) }).is_err() {
                 logging::log_debug(
                     1,
-                    format!("error unlinking shared memory \"{}\".", logging::c_str(name.as_ptr() as *const c_char)),
+                    format!("error unlinking shared memory \"{}\".", logging::c_str(name_ptr)),
                 );
                 response = -1;
             }
@@ -301,7 +315,7 @@ pub fn delete_clients(clients: &mut [ClientRecord]) -> c_int {
 
 pub fn find_clock_source_record(
     sender: *const c_char,
-    clocks: &mut [ClockSourcePrivateData],
+    clocks: &[ClockSourcePrivateData],
 ) -> c_int {
     for (i, c) in clocks.iter().enumerate() {
         if c.flags & CLOCK_IS_IN_USE != 0 && c_strcasecmp(sender, &c.ip[..]) {
@@ -332,7 +346,7 @@ pub fn create_clock_source_record(
         ai_next: std::ptr::null_mut(),
     };
     let mut res: *mut AddrInfo = std::ptr::null_mut();
-    let ret = unsafe { getaddrinfo(sender, std::ptr::null(), &hints, &mut res) };
+    let ret = unsafe { getaddrinfo(sender, std::ptr::null(), std::ptr::addr_of!(hints), std::ptr::addr_of_mut!(res)) };
     if ret != 0 {
         let err = logging::c_str(unsafe { crate::nqptp_utilities::gai_strerror(ret) });
         logging::log_debug(1, format!("cannot getaddrinfo for ip: {err}."));
@@ -350,13 +364,14 @@ pub fn create_clock_source_record(
         2,
         format!(
             "create record for ip: {}, family: {}.",
-            logging::c_str(c.ip.as_ptr() as *const c_char),
+            logging::c_str(c.ip.as_ptr().cast::<c_char>()),
             if family == 10 { "IPv6" } else { "IPv4" }
         ),
     );
     i as c_int
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_master_clock_info(
     clients: &[ClientRecord],
     client_id: c_int,
@@ -381,16 +396,16 @@ pub fn update_master_clock_info(
     }
     unsafe {
         (*sm).main.master_clock_id = master_clock_id;
-        if !ip.is_null() {
-            (*sm).main.master_clock_start_time = mastership_start_time;
-            (*sm).main.local_time = local_time;
-            (*sm).main.local_to_master_time_offset = local_to_master_offset;
-            (*sm).main.clock_change_offset = clock_change_offset;
-        } else {
+        if ip.is_null() {
             (*sm).main.master_clock_start_time = 0;
             (*sm).main.local_time = 0;
             (*sm).main.local_to_master_time_offset = 0;
             (*sm).main.clock_change_offset = 0;
+        } else {
+            (*sm).main.master_clock_start_time = mastership_start_time;
+            (*sm).main.local_time = local_time;
+            (*sm).main.local_to_master_time_offset = local_to_master_offset;
+            (*sm).main.clock_change_offset = clock_change_offset;
         }
         fence(Ordering::SeqCst); // __sync_synchronize()
         (*sm).secondary = (*sm).main;
@@ -456,7 +471,7 @@ pub extern "C" fn aircrab_find_clock_source_record(
     if clocks.is_null() {
         return -1;
     }
-    find_clock_source_record(sender, unsafe { std::slice::from_raw_parts_mut(clocks, MAX_CLOCKS) })
+    find_clock_source_record(sender, unsafe { std::slice::from_raw_parts(clocks, MAX_CLOCKS) })
 }
 
 #[unsafe(no_mangle)]
@@ -470,6 +485,7 @@ pub extern "C" fn aircrab_create_clock_source_record(
     create_clock_source_record(sender, unsafe { std::slice::from_raw_parts_mut(clocks, MAX_CLOCKS) })
 }
 
+#[allow(clippy::too_many_arguments)]
 #[unsafe(no_mangle)]
 pub extern "C" fn aircrab_update_master_clock_info(
     clients: *const ClientRecord,
@@ -500,6 +516,7 @@ pub extern "C" fn aircrab_update_master_clock_info(
 mod tests {
     use super::*;
 
+    #[allow(clippy::large_stack_arrays)]
     fn zeroed_clients() -> [ClientRecord; MAX_CLIENTS] {
         [const { ClientRecord::EMPTY }; MAX_CLIENTS]
     }
@@ -521,10 +538,10 @@ mod tests {
     #[test]
     fn clock_source_records() {
         let mut clocks = [const { ClockSourcePrivateData::EMPTY }; MAX_CLOCKS];
-        assert_eq!(find_clock_source_record(c"10.0.0.1".as_ptr(), &mut clocks), -1);
+        assert_eq!(find_clock_source_record(c"10.0.0.1".as_ptr(), &clocks), -1);
         assert_eq!(create_clock_source_record(c"10.0.0.1".as_ptr(), &mut clocks), 0);
-        assert_eq!(find_clock_source_record(c"10.0.0.1".as_ptr(), &mut clocks), 0);
-        assert_eq!(find_clock_source_record(c"10.0.0.2".as_ptr(), &mut clocks), -1);
+        assert_eq!(find_clock_source_record(c"10.0.0.1".as_ptr(), &clocks), 0);
+        assert_eq!(find_clock_source_record(c"10.0.0.2".as_ptr(), &clocks), -1);
         assert_eq!(create_clock_source_record(c"10.0.0.2".as_ptr(), &mut clocks), 1);
         assert_eq!(clocks[0].family, 2, "IPv4 family");
         assert!(clocks[0].flags & CLOCK_IS_IN_USE != 0);
