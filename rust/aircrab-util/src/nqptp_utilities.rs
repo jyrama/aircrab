@@ -71,6 +71,58 @@ struct SockAddrLl {
     sll_addr: [u8; 8],
 }
 
+/// Safe iterator over the C-owned getaddrinfo linked list (freed by
+/// freeaddrinfo only after iteration); the single unsafe lives in next().
+struct AddrInfoIter<'a> {
+    cur: *mut AddrInfo,
+    _m: std::marker::PhantomData<&'a AddrInfo>,
+}
+
+impl<'a> Iterator for AddrInfoIter<'a> {
+    type Item = &'a AddrInfo;
+    fn next(&mut self) -> Option<&'a AddrInfo> {
+        if self.cur.is_null() {
+            return None;
+        }
+        let r = unsafe { &*self.cur };
+        self.cur = r.ai_next;
+        Some(r)
+    }
+}
+
+/// Safe iterator over the C-owned getifaddrs linked list.
+struct IfAddrsIter<'a> {
+    cur: *mut IfAddrs,
+    _m: std::marker::PhantomData<&'a IfAddrs>,
+}
+
+impl<'a> Iterator for IfAddrsIter<'a> {
+    type Item = &'a IfAddrs;
+    fn next(&mut self) -> Option<&'a IfAddrs> {
+        if self.cur.is_null() {
+            return None;
+        }
+        let r = unsafe { &*self.cur };
+        self.cur = r.ifa_next;
+        Some(r)
+    }
+}
+
+impl IfAddrs {
+    /// The AF_PACKET link-layer address of this entry, if it has one.
+    fn link_addr(&self) -> Option<&SockAddrLl> {
+        if self.ifa_addr.is_null() {
+            return None;
+        }
+        let family = unsafe { *(self.ifa_addr as *const u16) };
+        if family == AF_PACKET {
+            Some(unsafe { &*(self.ifa_addr as *const SockAddrLl) })
+        } else {
+            None
+        }
+    }
+}
+
 // getaddrinfo/getifaddrs are not covered by rustix or nix, so they stay as
 // hand-rolled externs (the only remaining ones in this module).
 unsafe extern "C" {
@@ -141,9 +193,10 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
     }
 
     let mut sockets_opened: c_int = 0;
-    let mut p = info;
-    while !p.is_null() {
-        let p_ref = unsafe { &*p };
+    for p_ref in (AddrInfoIter {
+        cur: info,
+        _m: std::marker::PhantomData,
+    }) {
         if let Some(fd) = try_open_one(p_ref) {
             let idx = bundle.sockets_open as usize;
             bundle.sockets[idx] = SocketInfo {
@@ -154,7 +207,6 @@ pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut Sockets
             bundle.sockets_open += 1;
             sockets_opened += 1;
         }
-        p = p_ref.ai_next;
     }
     unsafe { freeaddrinfo(info) };
     if sockets_opened == 0 {
@@ -231,32 +283,30 @@ pub fn get_device_id(id: &mut [u8], int_length: &mut c_int) -> c_int {
     }
     let mut ifaddr: *mut IfAddrs = std::ptr::null_mut();
     if unsafe { getifaddrs(&mut ifaddr) } != -1 {
-        let mut found = 0;
-        let mut ifa = ifaddr;
-        while !ifa.is_null() && found == 0 {
-            let ifa_ref = unsafe { &*ifa };
-            if !ifa_ref.ifa_addr.is_null() {
-                let sa_family = unsafe { *(ifa_ref.ifa_addr as *const u16) };
-                if sa_family == AF_PACKET {
-                    let name = logging::c_str(ifa_ref.ifa_name);
-                    if name != "lo" {
-                        found = 1;
-                        let s = unsafe { &*(ifa_ref.ifa_addr as *const SockAddrLl) };
-                        let halen = s.sll_halen as c_int;
-                        if max_length == 0 || halen < max_length {
-                            max_length = halen;
-                            *int_length = max_length;
-                        }
-                        let n = max_length.max(0) as usize;
-                        for i in 0..n {
-                            id[i] = s.sll_addr[i];
-                        }
+        let mut found = false;
+        for ifa in (IfAddrsIter {
+            cur: ifaddr,
+            _m: std::marker::PhantomData,
+        }) {
+            if found {
+                break;
+            }
+            if let Some(s) = ifa.link_addr() {
+                if logging::c_str(ifa.ifa_name) != "lo" {
+                    found = true;
+                    let halen = s.sll_halen as c_int;
+                    if max_length == 0 || halen < max_length {
+                        max_length = halen;
+                        *int_length = max_length;
+                    }
+                    let n = max_length.max(0) as usize;
+                    for i in 0..n {
+                        id[i] = s.sll_addr[i];
                     }
                 }
             }
-            ifa = ifa_ref.ifa_next;
         }
-        if found != 0 {
+        if found {
             response = 0;
         }
         unsafe { freeifaddrs(ifaddr) };
