@@ -5,15 +5,7 @@
  * general-utilities.c.
  */
 #include "general-utilities.h"
-
-void aircrab_hcton64(uint64_t num, uint8_t *p);
-uint64_t aircrab_nctoh64(const uint8_t *p);
-uint32_t aircrab_nctohl(const uint8_t *p);
-uint16_t aircrab_nctohs(const uint8_t *p);
-uint64_t aircrab_ntoh64(uint64_t n);
-uint64_t aircrab_timespec_to_ns(int64_t tv_sec, int64_t tv_nsec);
-uint64_t aircrab_get_time_now(void);
-int aircrab_shm_ftruncate(int fd, long length);
+#include "aircrab_util_seam.h"
 
 void hcton64(uint64_t num, uint8_t *p) { aircrab_hcton64(num, p); }
 

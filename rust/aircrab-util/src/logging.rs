@@ -16,13 +16,13 @@ use tracing::{debug, error, info, warn};
 const CLOCK_REALTIME: c_int = 0;
 
 #[repr(C)]
-struct TimeSpec {
-    tv_sec: i64,
-    tv_nsec: i64,
+pub(crate) struct TimeSpec {
+    pub(crate) tv_sec: i64,
+    pub(crate) tv_nsec: i64,
 }
 
 unsafe extern "C" {
-    fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
+    pub(crate) fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
     fn vsnprintf(s: *mut c_char, n: usize, format: *const c_char, ap: VaList<'_>) -> c_int;
 }
 

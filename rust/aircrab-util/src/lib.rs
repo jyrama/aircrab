@@ -8,17 +8,12 @@ mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};
 
+use logging::{TimeSpec, clock_gettime};
+
 // Linux clock id for CLOCK_MONOTONIC_RAW (targets are GNU/Linux only).
 const CLOCK_MONOTONIC_RAW: c_int = 4;
 
-#[repr(C)]
-struct TimeSpec {
-    tv_sec: i64,
-    tv_nsec: i64,
-}
-
 unsafe extern "C" {
-    fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
     fn ftruncate(fd: c_int, length: c_long) -> c_int;
 }
 

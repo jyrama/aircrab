@@ -193,20 +193,32 @@ fn format_obf(sender: &str, buf: &[u8]) -> String {
     s
 }
 
-/// C: debug_print_buffer. Visible when debug_level() >= level; the message
-/// itself goes out at `level` (or level 1 for unknown packet types).
+/// Packet-type labels from the C switch in debug_print_buffer.
+const MESSAGE_LABELS: &[(u8, &str)] = &[
+    (0x10, "SYNC"),
+    (0x18, "FLUP"),
+    (0x19, "DRSP"),
+    (0x1B, "ANNC"),
+    (0x1C, "SGNL"),
+];
+
+/// C: debug_print_buffer. None when hidden (debug_level() < level); known
+/// packet types log at `level`, anything else logs at level 1 as XXXX.
+fn debug_buffer_message(level: c_int, sender: &str, buf: &[u8]) -> Option<(c_int, String)> {
+    if logging::debug_level() < level {
+        return None;
+    }
+    let obf = format_obf(sender, buf);
+    let first = buf.first().copied().unwrap_or(0);
+    let (msg_level, msg) = match MESSAGE_LABELS.iter().find(|&&(b, _)| b == first) {
+        Some(&(_, label)) => (level, format!("{label}: \"{obf}\".")),
+        None => (1, format!("XXXX  \"{obf}\".")),
+    };
+    Some((msg_level, msg))
+}
+
 pub fn debug_print_buffer(level: c_int, sender: &str, buf: &[u8]) {
-    if logging::debug_level() >= level {
-        let obf = format_obf(sender, buf);
-        let first = buf.first().copied().unwrap_or(0);
-        let (msg_level, msg) = match first {
-            0x10 => (level, format!("SYNC: \"{obf}\".")),
-            0x18 => (level, format!("FLUP: \"{obf}\".")),
-            0x19 => (level, format!("DRSP: \"{obf}\".")),
-            0x1B => (level, format!("ANNC: \"{obf}\".")),
-            0x1C => (level, format!("SGNL: \"{obf}\".")),
-            _ => (1, format!("XXXX  \"{obf}\".")),
-        };
+    if let Some((msg_level, msg)) = debug_buffer_message(level, sender, buf) {
         logging::log_debug(msg_level, msg);
     }
 }
@@ -347,18 +359,18 @@ mod tests {
     #[test]
     fn message_type_prefixes() {
         logging::debug_init(9, 0, 0, 0);
-        let cases = [
-            (0x10u8, "SYNC"),
-            (0x18, "FLUP"),
-            (0x19, "DRSP"),
-            (0x1B, "ANNC"),
-            (0x1C, "SGNL"),
-        ];
-        for (first, prefix) in cases {
-            let obf = format_obf("x", &[first]);
-            let msg = format!("{prefix}: \"{obf}\".");
-            assert!(msg.starts_with(prefix), "{msg}");
+        for &(first, label) in MESSAGE_LABELS {
+            let (lvl, msg) =
+                debug_buffer_message(2, "x", &[first]).expect("visible at debug level 9");
+            assert_eq!(lvl, 2, "known packet type logs at the requested level");
+            assert!(msg.starts_with(&format!("{label}: \"")), "{msg}");
         }
+        let (lvl, msg) = debug_buffer_message(2, "x", &[0x77]).expect("unknown type visible");
+        assert_eq!(lvl, 1, "unknown packet type logs at level 1");
+        assert!(msg.starts_with("XXXX  \""), "{msg}");
+        logging::debug_init(2, 0, 0, 0);
+        assert!(debug_buffer_message(5, "x", &[0x10]).is_none(), "gated by debug level");
+        logging::debug_init(0, 0, 0, 0);
     }
 
     #[test]

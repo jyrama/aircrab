@@ -6,6 +6,7 @@
 #include "general-utilities.h"
 #include "nqptp-utilities.h"
 #include "debug.h"
+#include "aircrab_util_seam.h"
 
 #include <fcntl.h>
 #include <inttypes.h>
@@ -15,24 +16,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* Rust seam (extern "C" aircrab_* exports of libaircrab_util.a) */
-void aircrab_hcton64(uint64_t num, uint8_t *p);
-uint64_t aircrab_nctoh64(const uint8_t *p);
-uint32_t aircrab_nctohl(const uint8_t *p);
-uint16_t aircrab_nctohs(const uint8_t *p);
-uint64_t aircrab_ntoh64(uint64_t n);
-uint64_t aircrab_timespec_to_ns(int64_t tv_sec, int64_t tv_nsec);
-uint64_t aircrab_get_time_now(void);
-int aircrab_shm_ftruncate(int fd, long length);
-
 /* get_device_id is internal to nqptp-utilities.c (no header declaration) */
 int get_device_id(uint8_t *id, int *int_length);
-
-/* Rust seam (extern "C" aircrab_* exports) for the nqptp-utilities.c port */
-void aircrab_open_sockets_at_port(const char *node, uint16_t port, sockets_open_bundle *sockets_open_stuff);
-void aircrab_debug_print_buffer(int level, char *sender, char *buf, size_t buf_len);
-int aircrab_get_device_id(uint8_t *id, int *int_length);
-uint64_t aircrab_get_self_clock_id(void);
 
 static int failures = 0;
 static int checks = 0;

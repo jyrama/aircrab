@@ -63,7 +63,7 @@ fn write_config_h(out: &Path) {
     .expect("write config.h");
 }
 
-fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
+fn base_cc(nqptp: &Path, out: &Path) -> Command {
     let mut cmd = Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".to_string()));
     cmd.arg("-fno-common")
         .arg("-Wall")
@@ -72,8 +72,13 @@ fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, extra_source
         .arg(format!("-I{}", nqptp.display()))
         .arg(format!("-I{}", out.display()))
         .arg("--include")
-        .arg(out.join("config.h"))
-        .arg("-o")
+        .arg(out.join("config.h"));
+    cmd
+}
+
+fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
+    let mut cmd = base_cc(nqptp, out);
+    cmd.arg("-o")
         .arg(out.join(binary));
     cmd.arg(nqptp.join("nqptp.c"))
         .arg(nqptp.join("nqptp-clock-sources.c"))
@@ -123,16 +128,8 @@ fn main() {
             cargo_build_util();
             let out = harness.join("build");
             write_config_h(&out);
-            let mut cmd = Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".to_string()));
-            cmd.arg("-fno-common")
-                .arg("-Wall")
-                .arg("-Wextra")
-                .arg("-pthread")
-                .arg(format!("-I{}", nqptp.display()))
-                .arg(format!("-I{}", out.display()))
-                .arg("--include")
-                .arg(out.join("config.h"))
-                .arg("-o")
+            let mut cmd = base_cc(&nqptp, &out);
+            cmd.arg("-o")
                 .arg(out.join("util_harness"))
                 .arg(harness.join("util_harness.c"))
                 .arg(nqptp.join("general-utilities.c"))

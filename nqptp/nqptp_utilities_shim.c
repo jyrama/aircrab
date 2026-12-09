@@ -5,11 +5,7 @@
  * the Rust implementation instead of nqptp-utilities.c.
  */
 #include "nqptp-utilities.h"
-
-void aircrab_open_sockets_at_port(const char *node, uint16_t port, sockets_open_bundle *sockets_open_stuff);
-void aircrab_debug_print_buffer(int level, char *sender, char *buf, size_t buf_len);
-int aircrab_get_device_id(uint8_t *id, int *int_length);
-uint64_t aircrab_get_self_clock_id(void);
+#include "aircrab_util_seam.h"
 
 void open_sockets_at_port(const char *node, uint16_t port, sockets_open_bundle *sockets_open_stuff) {
   aircrab_open_sockets_at_port(node, port, sockets_open_stuff);
