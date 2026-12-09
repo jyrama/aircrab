@@ -184,13 +184,16 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
         return -1;
     }
     let name_bytes = c_bytes(name);
-    // first, see if you can find it anywhere
-    for (i, c) in clients.iter().enumerate() {
-        if c.shm_interface_name[..name_bytes.len()] == *name_bytes
-            && c.shm_interface_name.get(name_bytes.len()) == Some(&0)
-        {
-            response = i as c_int;
-            break;
+    // first, see if you can find it anywhere (a stored name always fits the
+    // 64-byte field NUL-terminated, so only shorter names can match)
+    if name_bytes.len() < 64 {
+        for (i, c) in clients.iter().enumerate() {
+            if c.shm_interface_name[..name_bytes.len()] == *name_bytes
+                && c.shm_interface_name[name_bytes.len()] == 0
+            {
+                response = i as c_int;
+                break;
+            }
         }
     }
     if response == -1 {
@@ -258,6 +261,9 @@ pub fn get_client_id(clients: &mut [ClientRecord], name: *const c_char) -> c_int
 }
 
 pub fn delete_client(clients: &mut [ClientRecord], client_id: c_int) -> c_int {
+    if !(0..MAX_CLIENTS as c_int).contains(&client_id) {
+        return -1;
+    }
     let mut response = 0;
     let c = &mut clients[client_id as usize];
     if c.shm_interface_name[0] != 0 {
@@ -391,6 +397,16 @@ pub fn update_master_clock_info(
         fence(Ordering::SeqCst);
     }
 }
+
+// Cross-language layout guard: the C shim/harness assert sizeof() of the C
+// header structs against these exported constants (see util_harness.c).
+#[unsafe(no_mangle)]
+pub static aircrab_sizeof_client_record: usize = std::mem::size_of::<ClientRecord>();
+#[unsafe(no_mangle)]
+pub static aircrab_sizeof_clock_source_private_data: usize =
+    std::mem::size_of::<ClockSourcePrivateData>();
+#[unsafe(no_mangle)]
+pub static aircrab_sizeof_shm_structure: usize = std::mem::size_of::<ShmStructure>();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn aircrab_get_client_name(clients: *const ClientRecord, client_id: c_int) -> *const c_char {

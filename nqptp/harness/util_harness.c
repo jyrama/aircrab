@@ -19,6 +19,11 @@
 /* get_device_id is internal to nqptp-utilities.c (no header declaration) */
 int get_device_id(uint8_t *id, int *int_length);
 
+/* Layout guard: sizes exported by the Rust staticlib must match the C headers */
+extern size_t aircrab_sizeof_client_record;
+extern size_t aircrab_sizeof_clock_source_private_data;
+extern size_t aircrab_sizeof_shm_structure;
+
 static int failures = 0;
 static int checks = 0;
 
@@ -258,7 +263,18 @@ static void test_client_lifecycle(void) {
             client_is_in_use(c1) == 0 && aircrab_client_is_in_use(clients, r1) == 0, what);
 }
 
+static void test_layout_guard(void) {
+  char what[128];
+  snprintf(what, sizeof(what), "sizeof(client_record) C == Rust");
+  check(sizeof(client_record) == aircrab_sizeof_client_record, what);
+  snprintf(what, sizeof(what), "sizeof(clock_source_private_data) C == Rust");
+  check(sizeof(clock_source_private_data) == aircrab_sizeof_clock_source_private_data, what);
+  snprintf(what, sizeof(what), "sizeof(shm_structure) C == Rust");
+  check(sizeof(struct shm_structure) == aircrab_sizeof_shm_structure, what);
+}
+
 int main(void) {
+  test_layout_guard();
   test_byte_order();
   test_timespec();
   test_get_time_now();
