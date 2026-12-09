@@ -13,16 +13,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 
 use tracing::{debug, error, info, warn};
 
-const CLOCK_REALTIME: c_int = 0;
-
-#[repr(C)]
-struct TimeSpec {
-    tv_sec: i64,
-    tv_nsec: i64,
-}
-
 unsafe extern "C" {
-    fn clock_gettime(clk_id: c_int, tp: *mut TimeSpec) -> c_int;
     fn vsnprintf(s: *mut c_char, n: usize, format: *const c_char, ap: VaList<'_>) -> c_int;
 }
 
@@ -39,7 +30,7 @@ fn install_subscriber() {
     });
 }
 
-fn c_str(s: *const c_char) -> String {
+pub(crate) fn c_str(s: *const c_char) -> String {
     if s.is_null() {
         return String::new();
     }
@@ -91,6 +82,17 @@ fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text
     }
 }
 
+/// Native-Rust call sites: gated debug emit (visible when level <= debuglev).
+pub(crate) fn log_debug(level: c_int, text: String) {
+    emit(3, std::ptr::null(), 0, level, text);
+}
+
+/// Native-Rust call sites: fatal error, exits(1) like the C die().
+pub(crate) fn die(text: String) -> ! {
+    emit(0, std::ptr::null(), 0, 0, text);
+    unreachable!()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn debug_init(
     level: c_int,
@@ -116,11 +118,7 @@ pub extern "C" fn aircrab_set_debug_level(level: c_int) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn get_absolute_time_in_ns() -> u64 {
-    let mut tn = TimeSpec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    unsafe { clock_gettime(CLOCK_REALTIME, &mut tn) };
+    let tn = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
     (tn.tv_sec as u64)
         .wrapping_mul(1_000_000_000)
         .wrapping_add(tn.tv_nsec as u64)
