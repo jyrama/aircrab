@@ -91,6 +91,21 @@ fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text
     }
 }
 
+/// Native-Rust call sites: gated debug emit (visible when level <= debuglev).
+pub(crate) fn log_debug(level: c_int, text: String) {
+    install_subscriber();
+    let debuglev = DEBUG_LEVEL.load(Ordering::SeqCst);
+    if debug_visible(level, debuglev) {
+        debug!("{text}");
+    }
+}
+
+/// Native-Rust call sites: fatal error, exits(1) like the C die().
+pub(crate) fn die(text: String) -> ! {
+    emit(0, std::ptr::null(), 0, 0, text);
+    unreachable!()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn debug_init(
     level: c_int,

@@ -4,6 +4,8 @@
  * input corpus and fails on any output mismatch.
  */
 #include "general-utilities.h"
+#include "nqptp-utilities.h"
+#include "debug.h"
 
 #include <fcntl.h>
 #include <inttypes.h>
@@ -22,6 +24,15 @@ uint64_t aircrab_ntoh64(uint64_t n);
 uint64_t aircrab_timespec_to_ns(int64_t tv_sec, int64_t tv_nsec);
 uint64_t aircrab_get_time_now(void);
 int aircrab_shm_ftruncate(int fd, long length);
+
+/* get_device_id is internal to nqptp-utilities.c (no header declaration) */
+int get_device_id(uint8_t *id, int *int_length);
+
+/* Rust seam (extern "C" aircrab_* exports) for the nqptp-utilities.c port */
+void aircrab_open_sockets_at_port(const char *node, uint16_t port, sockets_open_bundle *sockets_open_stuff);
+void aircrab_debug_print_buffer(int level, char *sender, char *buf, size_t buf_len);
+int aircrab_get_device_id(uint8_t *id, int *int_length);
+uint64_t aircrab_get_self_clock_id(void);
 
 static int failures = 0;
 static int checks = 0;
@@ -158,11 +169,65 @@ static void test_shm_ftruncate(void) {
   unlink(rpath);
 }
 
+static void test_get_device_id(void) {
+  uint8_t cbuf[64], rbuf[64];
+  int clen = 64, rlen = 64;
+  memset(cbuf, 0xAA, sizeof(cbuf));
+  memset(rbuf, 0xAA, sizeof(rbuf));
+  int cr = get_device_id(cbuf, &clen);
+  int rr = aircrab_get_device_id(rbuf, &rlen);
+  check(cr == rr, "get_device_id response");
+  check(clen == rlen, "get_device_id length");
+  check(memcmp(cbuf, rbuf, sizeof(cbuf)) == 0, "get_device_id bytes");
+}
+
+static void test_self_clock_id(void) {
+  check(get_self_clock_id() == aircrab_get_self_clock_id(), "get_self_clock_id");
+}
+
+static void test_open_sockets_at_port(void) {
+  // distinct high ports so the C and Rust calls do not collide
+  sockets_open_bundle cb = {0}, rb = {0};
+  open_sockets_at_port(NULL, 56011, &cb);
+  aircrab_open_sockets_at_port(NULL, 56012, &rb);
+  char what[128];
+  snprintf(what, sizeof(what), "open_sockets_at_port opened some sockets");
+  check(cb.sockets_open > 0 && cb.sockets_open == rb.sockets_open, what);
+  unsigned int n = cb.sockets_open < rb.sockets_open ? cb.sockets_open : rb.sockets_open;
+  for (unsigned int i = 0; i < n; i++) {
+    snprintf(what, sizeof(what), "socket %u family", i);
+    check(cb.sockets[i].family == rb.sockets[i].family, what);
+    snprintf(what, sizeof(what), "socket %u fd valid", i);
+    check(cb.sockets[i].number >= 0 && rb.sockets[i].number >= 0, what);
+  }
+  snprintf(what, sizeof(what), "socket port recorded");
+  check(cb.sockets[0].port == 56011 && rb.sockets[0].port == 56012, what);
+}
+
+static void test_debug_print_buffer_smoke(void) {
+  // both implementations must run without crashing; output goes through the
+  // shared tracing seam. Level 5 is filtered out at debug level 2.
+  debug_init(2, 0, 0, 0);
+  char buf[] = {0x10, 0x01, 0x02, 0x03, 0xFF, 0x19, 0x00};
+  debug_print_buffer(2, "c-side", buf, sizeof(buf));
+  aircrab_debug_print_buffer(2, "rust-side", buf, sizeof(buf));
+  aircrab_debug_print_buffer(5, "rust-side", buf, sizeof(buf));
+  char unknown[] = {0x77, 0x66};
+  debug_print_buffer(1, "c-side", unknown, sizeof(unknown));
+  aircrab_debug_print_buffer(1, "rust-side", unknown, sizeof(unknown));
+  check(1, "debug_print_buffer smoke");
+  debug_init(0, 0, 0, 0);
+}
+
 int main(void) {
   test_byte_order();
   test_timespec();
   test_get_time_now();
   test_shm_ftruncate();
+  test_get_device_id();
+  test_self_clock_id();
+  test_open_sockets_at_port();
+  test_debug_print_buffer_smoke();
   printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

@@ -4,6 +4,7 @@
 //! (`aircrab_*` symbols) so the C trees can call in without symbol collisions.
 
 mod logging;
+mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};
 

@@ -18,10 +18,10 @@ struct Cli {
 enum Command_ {
     /// Build nqptp from the C tree into nqptp/harness/build/nqptp
     Nqptp,
-    /// Build nqptp against the Rust seam (general_utilities_shim.c + staticlib;
-    /// the staticlib also provides the debug.h logging symbols, so neither
-    /// general-utilities.c nor debug.c is compiled) into
-    /// nqptp/harness/build-rust/nqptp
+    /// Build nqptp against the Rust seam (general_utilities_shim.c +
+    /// nqptp_utilities_shim.c + staticlib; the staticlib also provides the
+    /// debug.h logging symbols, so general-utilities.c, nqptp-utilities.c and
+    /// debug.c are not compiled) into nqptp/harness/build-rust/nqptp
     NqptpRust,
     /// Build the C-vs-Rust differential harness into nqptp/harness/build/util_harness
     UtilHarness,
@@ -63,7 +63,7 @@ fn write_config_h(out: &Path) {
     .expect("write config.h");
 }
 
-fn cc(nqptp: &Path, out: &Path, binary: &str, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
+fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
     let mut cmd = Command::new(std::env::var("CC").unwrap_or_else(|_| "cc".to_string()));
     cmd.arg("-fno-common")
         .arg("-Wall")
@@ -78,7 +78,7 @@ fn cc(nqptp: &Path, out: &Path, binary: &str, extra_sources: &[&Path], with_debu
     cmd.arg(nqptp.join("nqptp.c"))
         .arg(nqptp.join("nqptp-clock-sources.c"))
         .arg(nqptp.join("nqptp-message-handlers.c"))
-        .arg(nqptp.join("nqptp-utilities.c"));
+        .arg(utilities_src);
     for src in extra_sources {
         cmd.arg(src);
     }
@@ -103,7 +103,7 @@ fn main() {
         Command_::Nqptp => {
             let out = harness.join("build");
             write_config_h(&out);
-            cc(&nqptp, &out, "nqptp", &[&nqptp.join("general-utilities.c")], true, false);
+            cc(&nqptp, &out, "nqptp", &nqptp.join("nqptp-utilities.c"), &[&nqptp.join("general-utilities.c")], true, false);
         }
         Command_::NqptpRust => {
             cargo_build_util();
@@ -113,6 +113,7 @@ fn main() {
                 &nqptp,
                 &out,
                 "nqptp",
+                &nqptp.join("nqptp_utilities_shim.c"),
                 &[&nqptp.join("general_utilities_shim.c")],
                 false,
                 true,
@@ -135,6 +136,7 @@ fn main() {
                 .arg(out.join("util_harness"))
                 .arg(harness.join("util_harness.c"))
                 .arg(nqptp.join("general-utilities.c"))
+                .arg(nqptp.join("nqptp-utilities.c"))
                 .arg(util_staticlib())
                 .arg("-lpthread")
                 .arg("-ldl")

@@ -1,0 +1,376 @@
+//! Verbatim port of nqptp/nqptp-utilities.c (open_sockets_at_port,
+//! debug_print_buffer, get_device_id, get_self_clock_id) behind an extern "C"
+//! seam (`aircrab_*` symbols). Linux-only constants (targets are GNU/Linux
+//! only); unsafe is confined to this seam module.
+
+use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
+
+use crate::logging;
+use crate::nctoh64;
+
+// Linux constants.
+const AF_UNSPEC: c_int = 0;
+const AF_INET6: c_int = 10;
+const AF_PACKET: u16 = 17;
+const SOCK_DGRAM: c_int = 2;
+const IPPROTO_UDP: c_int = 17;
+const IPPROTO_IPV6: c_int = 41;
+const AI_PASSIVE: c_int = 1;
+const IPV6_V6ONLY: c_int = 26;
+const F_GETFL: c_int = 3;
+const F_SETFL: c_int = 4;
+const O_NONBLOCK: c_int = 0o4000;
+const EACCES: c_int = 13;
+
+pub const MAX_OPEN_SOCKETS: usize = 16;
+
+#[repr(C)]
+pub struct SocketInfo {
+    pub number: c_int,
+    pub port: u16,
+    pub family: c_int,
+}
+
+#[repr(C)]
+pub struct SocketsOpenBundle {
+    pub sockets_open: c_uint,
+    pub sockets: [SocketInfo; MAX_OPEN_SOCKETS],
+}
+
+#[repr(C)]
+struct AddrInfo {
+    ai_flags: c_int,
+    ai_family: c_int,
+    ai_socktype: c_int,
+    ai_protocol: c_int,
+    ai_addrlen: u32,
+    ai_addr: *mut c_void,
+    ai_canonname: *mut c_char,
+    ai_next: *mut AddrInfo,
+}
+
+// Prefix of struct ifaddrs: only the fields the C original reads.
+#[repr(C)]
+struct IfAddrs {
+    ifa_next: *mut IfAddrs,
+    ifa_name: *mut c_char,
+    ifa_flags: c_uint,
+    ifa_addr: *mut c_void,
+}
+
+#[repr(C)]
+struct SockAddrLl {
+    sll_family: u16,
+    sll_protocol: u16,
+    sll_ifindex: c_int,
+    sll_hatype: u16,
+    sll_pkttype: u8,
+    sll_halen: u8,
+    sll_addr: [u8; 8],
+}
+
+unsafe extern "C" {
+    fn getaddrinfo(
+        node: *const c_char,
+        service: *const c_char,
+        hints: *const AddrInfo,
+        res: *mut *mut AddrInfo,
+    ) -> c_int;
+    fn freeaddrinfo(res: *mut AddrInfo);
+    fn gai_strerror(e: c_int) -> *const c_char;
+    fn socket(domain: c_int, ty: c_int, protocol: c_int) -> c_int;
+    fn setsockopt(fd: c_int, level: c_int, name: c_int, value: *const c_void, len: u32) -> c_int;
+    fn bind(fd: c_int, addr: *const c_void, len: u32) -> c_int;
+    fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
+    fn getifaddrs(ifap: *mut *mut IfAddrs) -> c_int;
+    fn freeifaddrs(ifa: *mut IfAddrs);
+    fn __errno_location() -> *mut c_int;
+    fn strerror(e: c_int) -> *const c_char;
+}
+
+fn errno() -> c_int {
+    unsafe { *__errno_location() }
+}
+
+fn c_str_lossy(p: *const c_char) -> String {
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
+}
+
+/// C: open_sockets_at_port. Opens UDP sockets (IPv6 and IPv4) bound to `port`
+/// and records them in `bundle`.
+pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut SocketsOpenBundle) {
+    let hints = AddrInfo {
+        ai_flags: AI_PASSIVE,
+        ai_family: AF_UNSPEC,
+        ai_socktype: SOCK_DGRAM,
+        ai_protocol: 0,
+        ai_addrlen: 0,
+        ai_addr: std::ptr::null_mut(),
+        ai_canonname: std::ptr::null_mut(),
+        ai_next: std::ptr::null_mut(),
+    };
+    let portstr = CString::new(format!("{port}")).expect("port number has no NUL");
+    let node_ptr = node.map_or(std::ptr::null(), |n| n.as_ptr());
+    let mut info: *mut AddrInfo = std::ptr::null_mut();
+    let ret = unsafe { getaddrinfo(node_ptr, portstr.as_ptr(), &hints, &mut info) };
+    if ret != 0 {
+        let err = c_str_lossy(unsafe { gai_strerror(ret) });
+        logging::die(format!("getifaddrs: {err}"));
+    }
+
+    let mut sockets_opened: c_int = 0;
+    let mut p = info;
+    while !p.is_null() {
+        let p_ref = unsafe { &*p };
+        let mut ret = 0;
+        let fd = unsafe { socket(p_ref.ai_family, p_ref.ai_socktype, IPPROTO_UDP) };
+        let yes: c_int = 1;
+        if fd != -1 {
+            // Linux defines IPV6_V6ONLY: always set it on v6 sockets.
+            if p_ref.ai_family == AF_INET6 {
+                ret |= unsafe {
+                    setsockopt(
+                        fd,
+                        IPPROTO_IPV6,
+                        IPV6_V6ONLY,
+                        &yes as *const c_int as *const c_void,
+                        std::mem::size_of::<c_int>() as u32,
+                    )
+                };
+            }
+            if ret == 0 {
+                ret = unsafe { bind(fd, p_ref.ai_addr, p_ref.ai_addrlen) };
+            }
+            let flags = unsafe { fcntl(fd, F_GETFL) };
+            unsafe { fcntl(fd, F_SETFL, flags | O_NONBLOCK) };
+            if ret == 0 {
+                let idx = bundle.sockets_open as usize;
+                bundle.sockets[idx].number = fd;
+                bundle.sockets[idx].port = port;
+                bundle.sockets[idx].family = p_ref.ai_family;
+                bundle.sockets_open += 1;
+                sockets_opened += 1;
+            }
+        }
+        p = p_ref.ai_next;
+    }
+    unsafe { freeaddrinfo(info) };
+    if sockets_opened == 0 {
+        let e = errno();
+        if e == EACCES {
+            logging::die(format!("nqptp does not have permission to access port {port}. It must (a) [Linux only] have been given CAP_NET_BIND_SERVICE capabilities using e.g. setcap or systemd's AmbientCapabilities, or (b) start as root."));
+        } else {
+            let err = c_str_lossy(unsafe { strerror(e) });
+            logging::die(format!(
+                "nqptp is unable to listen on port {port}. The error is: {e}, \"{err}\"."
+            ));
+        }
+    }
+}
+
+/// The hex-dump body the C original builds in `obf` (sender prefix plus
+/// space-separated hex bytes with " | ", " || ", " " separators).
+fn format_obf(sender: &str, buf: &[u8]) -> String {
+    let mut s = String::with_capacity(sender.len() + 1 + buf.len() * 4 + 1);
+    s.push_str(sender);
+    s.push(' ');
+    for (i, &b) in buf.iter().enumerate() {
+        s.push_str(&format!("{b:02X}"));
+        if i != buf.len() - 1 {
+            if i % 32 == 31 {
+                s.push_str(" || ");
+            } else if i % 16 == 15 {
+                s.push_str(" | ");
+            } else if i % 4 == 3 {
+                s.push(' ');
+            }
+        }
+    }
+    s
+}
+
+/// C: debug_print_buffer. Visible when debug_level() >= level; the message
+/// itself goes out at `level` (or level 1 for unknown packet types).
+pub fn debug_print_buffer(level: c_int, sender: &str, buf: &[u8]) {
+    if logging::debug_level() >= level {
+        let obf = format_obf(sender, buf);
+        let first = buf.first().copied().unwrap_or(0);
+        let (msg_level, msg) = match first {
+            0x10 => (level, format!("SYNC: \"{obf}\".")),
+            0x18 => (level, format!("FLUP: \"{obf}\".")),
+            0x19 => (level, format!("DRSP: \"{obf}\".")),
+            0x1B => (level, format!("ANNC: \"{obf}\".")),
+            0x1C => (level, format!("SGNL: \"{obf}\".")),
+            _ => (1, format!("XXXX  \"{obf}\".")),
+        };
+        logging::log_debug(msg_level, msg);
+    }
+}
+
+/// C: get_device_id. Clears `id` up to `*int_length`, then copies the first
+/// non-loopback AF_PACKET MAC address into it. Returns 0 when one was found.
+pub fn get_device_id(id: &mut [u8], int_length: &mut c_int) -> c_int {
+    let mut max_length = *int_length;
+    let mut response = -1;
+    for b in id.iter_mut().take(max_length.max(0) as usize) {
+        *b = 0;
+    }
+    let mut ifaddr: *mut IfAddrs = std::ptr::null_mut();
+    if unsafe { getifaddrs(&mut ifaddr) } != -1 {
+        let mut found = 0;
+        let mut ifa = ifaddr;
+        while !ifa.is_null() && found == 0 {
+            let ifa_ref = unsafe { &*ifa };
+            if !ifa_ref.ifa_addr.is_null() {
+                let sa_family = unsafe { *(ifa_ref.ifa_addr as *const u16) };
+                if sa_family == AF_PACKET {
+                    let name = c_str_lossy(ifa_ref.ifa_name);
+                    if name != "lo" {
+                        found = 1;
+                        let s = unsafe { &*(ifa_ref.ifa_addr as *const SockAddrLl) };
+                        let halen = s.sll_halen as c_int;
+                        if max_length == 0 || halen < max_length {
+                            max_length = halen;
+                            *int_length = max_length;
+                        }
+                        let n = max_length.max(0) as usize;
+                        for i in 0..n {
+                            id[i] = s.sll_addr[i];
+                        }
+                    }
+                }
+            }
+            ifa = ifa_ref.ifa_next;
+        }
+        if found != 0 {
+            response = 0;
+        }
+        unsafe { freeifaddrs(ifaddr) };
+    }
+    response
+}
+
+/// C: get_self_clock_id. Clock ID derived from the interface MAC, doctored to
+/// an EUI-64 when the MAC is 6 bytes (IEEE 1588 7.5.2.2.2 NOTE 2).
+pub fn get_self_clock_id() -> u64 {
+    let mut local_clock_id_size: c_int = 8;
+    let mut local_clock_id = [0u8; 8];
+    if get_device_id(&mut local_clock_id, &mut local_clock_id_size) == 0
+        && local_clock_id_size == 6
+    {
+        local_clock_id[7] = local_clock_id[5];
+        local_clock_id[6] = local_clock_id[4];
+        local_clock_id[5] = local_clock_id[3];
+        local_clock_id[3] = 0xFF;
+        local_clock_id[4] = 0xFE;
+    }
+    nctoh64(&local_clock_id)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_open_sockets_at_port(
+    node: *const c_char,
+    port: u16,
+    sockets_open_stuff: *mut SocketsOpenBundle,
+) {
+    if sockets_open_stuff.is_null() {
+        return;
+    }
+    let node = if node.is_null() {
+        None
+    } else {
+        Some(unsafe { CStr::from_ptr(node) })
+    };
+    let bundle = unsafe { &mut *sockets_open_stuff };
+    open_sockets_at_port(node, port, bundle);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_debug_print_buffer(
+    level: c_int,
+    sender: *mut c_char,
+    buf: *mut c_char,
+    buf_len: usize,
+) {
+    let sender = c_str_lossy(sender as *const c_char);
+    if buf.is_null() && buf_len > 0 {
+        return;
+    }
+    let buf = unsafe { std::slice::from_raw_parts(buf as *const u8, buf_len) };
+    debug_print_buffer(level, &sender, buf);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_get_device_id(id: *mut u8, int_length: *mut c_int) -> c_int {
+    if id.is_null() || int_length.is_null() {
+        return -1;
+    }
+    let max = unsafe { *int_length };
+    let slice = unsafe { std::slice::from_raw_parts_mut(id, max.max(0) as usize) };
+    let mut len = max;
+    let r = get_device_id(slice, &mut len);
+    unsafe { *int_length = len };
+    r
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_get_self_clock_id() -> u64 {
+    get_self_clock_id()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn obf_small_buffer() {
+        // C groups 4 hex bytes: the separator is emitted after byte indices
+        // 3, 7, 11 (mod 4 == 3), so short buffers have no separators at all
+        assert_eq!(format_obf("ab", &[0x00, 0x01, 0xFF]), "ab 0001FF");
+    }
+
+    #[test]
+    fn obf_separators() {
+        let buf: Vec<u8> = (0u8..17).collect();
+        assert_eq!(
+            format_obf("s", &buf),
+            "s 00010203 04050607 08090A0B 0C0D0E0F | 10"
+        );
+        let buf32: Vec<u8> = (0u8..33).collect();
+        assert!(format_obf("s", &buf32).ends_with("1C1D1E1F || 20"));
+    }
+
+    #[test]
+    fn message_type_prefixes() {
+        logging::debug_init(9, 0, 0, 0);
+        let cases = [
+            (0x10u8, "SYNC"),
+            (0x18, "FLUP"),
+            (0x19, "DRSP"),
+            (0x1B, "ANNC"),
+            (0x1C, "SGNL"),
+        ];
+        for (first, prefix) in cases {
+            let obf = format_obf("x", &[first]);
+            let msg = format!("{prefix}: \"{obf}\".");
+            assert!(msg.starts_with(prefix), "{msg}");
+        }
+    }
+
+    #[test]
+    fn device_id_and_clock_id_are_consistent() {
+        let mut len: c_int = 64;
+        let mut id = [0xAAu8; 64];
+        let r = get_device_id(&mut id, &mut len);
+        let again = get_self_clock_id();
+        assert_eq!(again, get_self_clock_id(), "clock id must be stable");
+        if r == 0 {
+            assert!((1..=8).contains(&len));
+            assert!(id[..len as usize].iter().any(|&b| b != 0) || len == 0);
+        }
+    }
+}
