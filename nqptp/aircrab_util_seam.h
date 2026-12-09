@@ -9,7 +9,8 @@
 #include <inttypes.h>
 #include <stddef.h>
 
-#include "nqptp-utilities.h" // sockets_open_bundle
+#include "nqptp-utilities.h"      // sockets_open_bundle
+#include "nqptp-clock-sources.h"  // client_record, clock_source_private_data
 
 /* general-utilities.c port */
 void aircrab_hcton64(uint64_t num, uint8_t *p);
@@ -26,5 +27,18 @@ void aircrab_open_sockets_at_port(const char *node, uint16_t port, sockets_open_
 void aircrab_debug_print_buffer(int level, char *sender, char *buf, size_t buf_len);
 int aircrab_get_device_id(uint8_t *id, int *int_length);
 uint64_t aircrab_get_self_clock_id(void);
+
+/* nqptp-clock-sources.c port (the clients[] array itself stays a C global in
+ * nqptp_clock_sources_shim.c; these take it as a pointer) */
+const char *aircrab_get_client_name(const client_record *clients, int client_id);
+int aircrab_client_is_in_use(const client_record *clients, int client_id);
+int aircrab_get_client_id(client_record *clients, const char *client_shared_memory_interface_name);
+int aircrab_delete_client(client_record *clients, int client_id);
+int aircrab_delete_clients(client_record *clients);
+int aircrab_find_clock_source_record(const char *sender_string, clock_source_private_data *clocks_private_info);
+int aircrab_create_clock_source_record(const char *sender_string, clock_source_private_data *clocks_private_info);
+void aircrab_update_master_clock_info(const client_record *clients, int client_id, uint64_t master_clock_id,
+                                      const char *ip, uint64_t local_time, uint64_t local_to_master_offset,
+                                      uint64_t clock_change_offset, uint64_t mastership_start_time);
 
 #endif

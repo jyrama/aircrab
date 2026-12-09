@@ -204,6 +204,60 @@ static void test_debug_print_buffer_smoke(void) {
   debug_init(0, 0, 0, 0);
 }
 
+static void test_clock_source_records(void) {
+  static clock_source_private_data cclocks[MAX_CLOCKS], rclocks[MAX_CLOCKS];
+  memset(cclocks, 0, sizeof(cclocks));
+  memset(rclocks, 0, sizeof(rclocks));
+  char what[128];
+  snprintf(what, sizeof(what), "find empty tables");
+  check(find_clock_source_record("10.20.0.1", cclocks) == -1 &&
+            aircrab_find_clock_source_record("10.20.0.1", rclocks) == -1,
+        what);
+  int ci = create_clock_source_record("FE80::1", cclocks);
+  int ri = aircrab_create_clock_source_record("FE80::1", rclocks);
+  snprintf(what, sizeof(what), "create_clock_source_record slot");
+  check(ci == ri && ci == 0, what);
+  snprintf(what, sizeof(what), "create_clock_source_record contents");
+  check(memcmp(cclocks, rclocks, sizeof(cclocks)) == 0, what);
+  // strcasecmp: hex letters are case-insensitive
+  snprintf(what, sizeof(what), "find is case-insensitive");
+  check(find_clock_source_record("fe80::1", cclocks) == aircrab_find_clock_source_record("fe80::1", rclocks) &&
+            find_clock_source_record("fe80::1", cclocks) == 0,
+        what);
+  snprintf(what, sizeof(what), "create invalid ip fails both");
+  check(create_clock_source_record("not-an-ip", cclocks) == aircrab_create_clock_source_record("not-an-ip", rclocks) &&
+            create_clock_source_record("not-an-ip", cclocks) == -1,
+        what);
+}
+
+static void test_client_lifecycle(void) {
+  char what[128];
+  // the C reference and the Rust port share this global clients[] array
+  int c1 = get_client_id("/aircrab-ut-c");
+  int r1 = aircrab_get_client_id(clients, "/aircrab-ut-r");
+  snprintf(what, sizeof(what), "get_client_id slots");
+  check(c1 == 0 && r1 == 1, what);
+  snprintf(what, sizeof(what), "client_is_in_use");
+  check(client_is_in_use(c1) == aircrab_client_is_in_use(clients, c1) &&
+            aircrab_client_is_in_use(clients, r1) == 1, what);
+  snprintf(what, sizeof(what), "get_client_name");
+  check(strcmp(get_client_name(c1), "/aircrab-ut-c") == 0 &&
+            strcmp(aircrab_get_client_name(clients, r1), "/aircrab-ut-r") == 0, what);
+  snprintf(what, sizeof(what), "shm segments identical after create");
+  check(clients[c1].shared_memory != NULL && clients[r1].shared_memory != NULL &&
+            memcmp(clients[c1].shared_memory, clients[r1].shared_memory,
+                   sizeof(struct shm_structure)) == 0,
+        what);
+  update_master_clock_info(c1, 0xABCD, "10.20.0.1", 1, 2, 3, 4);
+  aircrab_update_master_clock_info(clients, r1, 0xABCD, "10.20.0.1", 1, 2, 3, 4);
+  snprintf(what, sizeof(what), "update_master_clock_info identical");
+  check(memcmp(clients[c1].shared_memory, clients[r1].shared_memory,
+               sizeof(struct shm_structure)) == 0, what);
+  snprintf(what, sizeof(what), "delete_client");
+  check(delete_client(c1) == 0 && aircrab_delete_client(clients, r1) == 0 &&
+            client_is_in_use(c1) == 0 && aircrab_client_is_in_use(clients, r1) == 0, what);
+}
+
 int main(void) {
   test_byte_order();
   test_timespec();
@@ -213,6 +267,8 @@ int main(void) {
   test_self_clock_id();
   test_open_sockets_at_port();
   test_debug_print_buffer_smoke();
+  test_clock_source_records();
+  test_client_lifecycle();
   printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
