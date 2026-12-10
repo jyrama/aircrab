@@ -90,7 +90,7 @@ pub struct ClockSourcePrivateData {
 
 impl ClockSourcePrivateData {
     #[allow(dead_code)] // used by the shim-side init and tests
-    const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         ip: [0; 64],
         family: 0,
         follow_up_number: 0,
@@ -489,14 +489,6 @@ pub extern "C" fn aircrab_client_is_in_use(clients: *const ClientRecord, client_
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn aircrab_get_client_id(clients: *mut ClientRecord, name: *const c_char) -> c_int {
-    if clients.is_null() {
-        return -1;
-    }
-    get_client_id(unsafe { std::slice::from_raw_parts_mut(clients, MAX_CLIENTS) }, name)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn aircrab_find_clock_source_record(
     sender: *const c_char,
     clocks: *mut ClockSourcePrivateData,
@@ -505,17 +497,6 @@ pub extern "C" fn aircrab_find_clock_source_record(
         return -1;
     }
     find_clock_source_record(sender, unsafe { std::slice::from_raw_parts(clocks, MAX_CLOCKS) })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn aircrab_create_clock_source_record(
-    sender: *const c_char,
-    clocks: *mut ClockSourcePrivateData,
-) -> c_int {
-    if clocks.is_null() {
-        return -1;
-    }
-    create_clock_source_record(sender, unsafe { std::slice::from_raw_parts_mut(clocks, MAX_CLOCKS) })
 }
 
 #[allow(clippy::too_many_arguments)]

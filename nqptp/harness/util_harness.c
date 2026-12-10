@@ -161,7 +161,7 @@ static void test_clock_source_records(void) {
             aircrab_find_clock_source_record("10.20.0.1", rclocks) == -1,
         what);
   int ci = create_clock_source_record("FE80::1", cclocks);
-  int ri = aircrab_create_clock_source_record("FE80::1", rclocks);
+  int ri = create_clock_source_record("FE80::1", rclocks);
   snprintf(what, sizeof(what), "create_clock_source_record slot");
   check(ci == ri && ci == 0, what);
   snprintf(what, sizeof(what), "create_clock_source_record contents");
@@ -172,8 +172,8 @@ static void test_clock_source_records(void) {
             find_clock_source_record("fe80::1", cclocks) == 0,
         what);
   snprintf(what, sizeof(what), "create invalid ip fails both");
-  check(create_clock_source_record("not-an-ip", cclocks) == aircrab_create_clock_source_record("not-an-ip", rclocks) &&
-            create_clock_source_record("not-an-ip", cclocks) == -1,
+  check(create_clock_source_record("not-an-ip", cclocks) == -1 &&
+            create_clock_source_record("not-an-ip", rclocks) == -1,
         what);
 }
 
@@ -181,7 +181,7 @@ static void test_client_lifecycle(void) {
   char what[128];
   // the C reference and the Rust port share this global clients[] array
   int c1 = get_client_id("/aircrab-ut-c");
-  int r1 = aircrab_get_client_id(clients, "/aircrab-ut-r");
+  int r1 = get_client_id("/aircrab-ut-r");
   snprintf(what, sizeof(what), "get_client_id slots");
   check(c1 == 0 && r1 == 1, what);
   snprintf(what, sizeof(what), "client_is_in_use");

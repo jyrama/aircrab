@@ -6,6 +6,7 @@
 pub(crate) mod logging;
 pub(crate) mod nqptp_awakening;
 pub(crate) mod nqptp_clock_sources;
+pub(crate) mod nqptp_control_port;
 pub(crate) mod nqptp_goodbye;
 pub(crate) mod nqptp_utilities;
 

@@ -15,16 +15,8 @@ const char *get_client_name(int client_id) { return aircrab_get_client_name(clie
 
 int client_is_in_use(int client_id) { return aircrab_client_is_in_use(clients, client_id); }
 
-int get_client_id(char *client_shared_memory_interface_name) {
-  return aircrab_get_client_id(clients, client_shared_memory_interface_name);
-}
-
 int find_clock_source_record(char *sender_string, clock_source_private_data *clocks_private_info) {
   return aircrab_find_clock_source_record(sender_string, clocks_private_info);
-}
-
-int create_clock_source_record(char *sender_string, clock_source_private_data *clocks_private_info) {
-  return aircrab_create_clock_source_record(sender_string, clocks_private_info);
 }
 
 void update_master_clock_info(int client_id, uint64_t master_clock_id, const char *ip,
