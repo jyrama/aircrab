@@ -5,9 +5,9 @@
       "type": "Tarball",
       "fetchType": "tarball",
       "origin": "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst",
-      "revision": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
-      "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.937.dd3cfcafd316/nixexprs.tar.zst?rev=dd3cfcafd3168dacca0c76edcb40f60247041ade&lastModified=1796288735",
-      "hash": "sha256-kTFKIqEYYC5XSV9vsMic8DpG/0cu+c0KPrglSt/AA0E="
+      "revision": "4d32be5ef474bfdd57d7074c70e61e1f029b62af",
+      "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.1731.4d32be5ef474/nixexprs.tar.zst?rev=4d32be5ef474bfdd57d7074c70e61e1f029b62af&lastModified=1796759870",
+      "hash": "sha256-mmnEk77AphSjhcMOY7CCmtB/PfQIg0iNzMWOxLbOgO0="
     }
   }
 }
