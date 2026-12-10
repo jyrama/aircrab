@@ -7,8 +7,6 @@
 #include "general-utilities.h"
 #include "aircrab_util_seam.h"
 
-void hcton64(uint64_t num, uint8_t *p) { aircrab_hcton64(num, p); }
-
 uint64_t nctoh64(const uint8_t *p) { return aircrab_nctoh64(p); }
 
 uint32_t nctohl(const uint8_t *p) { return aircrab_nctohl(p); }

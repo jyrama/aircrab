@@ -59,24 +59,21 @@ static void test_byte_order(void) {
   char what[128];
   for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++) {
     uint64_t v = edges[i];
-    uint8_t cbuf[8], rbuf[8];
+    uint8_t cbuf[8];
     memset(cbuf, 0xAA, sizeof(cbuf));
-    memset(rbuf, 0xAA, sizeof(rbuf));
     hcton64(v, cbuf);
-    aircrab_hcton64(v, rbuf);
-    snprintf(what, sizeof(what), "hcton64(%" PRIx64 ") bytes", v);
-    check(memcmp(cbuf, rbuf, 8) == 0, what);
-    snprintf(what, sizeof(what), "nctoh64(hcton64(%" PRIx64 "))", v);
-    check(nctoh64(cbuf) == aircrab_nctoh64(rbuf), what);
+    snprintf(what, sizeof(what), "hcton64/nctoh64 roundtrip(%" PRIx64 ")", v);
+    check(nctoh64(cbuf) == v, what);
+    snprintf(what, sizeof(what), "nctoh64(%" PRIx64 ")", v);
+    check(nctoh64(cbuf) == aircrab_nctoh64(cbuf), what);
     snprintf(what, sizeof(what), "ntoh64(%" PRIx64 ")", v);
     check(ntoh64(v) == aircrab_ntoh64(v), what);
   }
   for (int i = 0; i < 100000; i++) {
     uint64_t v = next_rand();
-    uint8_t cbuf[8], rbuf[8];
+    uint8_t cbuf[8];
     hcton64(v, cbuf);
-    aircrab_hcton64(v, rbuf);
-    if (memcmp(cbuf, rbuf, 8) != 0 || nctoh64(cbuf) != aircrab_nctoh64(rbuf) ||
+    if (nctoh64(cbuf) != v || nctoh64(cbuf) != aircrab_nctoh64(cbuf) ||
         ntoh64(v) != aircrab_ntoh64(v)) {
       snprintf(what, sizeof(what), "random u64 %" PRIx64, v);
       check(0, what);

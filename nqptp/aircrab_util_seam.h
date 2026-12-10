@@ -13,7 +13,6 @@
 #include "nqptp-clock-sources.h"  // client_record, clock_source_private_data
 
 /* general-utilities.c port */
-void aircrab_hcton64(uint64_t num, uint8_t *p);
 uint64_t aircrab_nctoh64(const uint8_t *p);
 uint32_t aircrab_nctohl(const uint8_t *p);
 uint16_t aircrab_nctohs(const uint8_t *p);
@@ -39,5 +38,11 @@ void aircrab_update_master_clock_info(const client_record *clients, int client_i
 
 /* nqptp.c goodbye() port */
 void aircrab_goodbye(sockets_open_bundle *sockets_open_stuff, client_record *clients, int epoll_fd);
+
+/* nqptp.c send_awakening_announcement_sequence() port */
+void aircrab_send_awakening_announcement_sequence(uint64_t clock_id, const char *clock_ip, int ip_family,
+                                                 uint8_t priority1, uint8_t priority2,
+                                                 const sockets_open_bundle *sockets_open_stuff,
+                                                 uint16_t ptp_general_port);
 
 #endif

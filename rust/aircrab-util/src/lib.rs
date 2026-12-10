@@ -4,6 +4,7 @@
 //! (`aircrab_*` symbols) so the C trees can call in without symbol collisions.
 
 pub(crate) mod logging;
+pub(crate) mod nqptp_awakening;
 pub(crate) mod nqptp_clock_sources;
 pub(crate) mod nqptp_goodbye;
 pub(crate) mod nqptp_utilities;
@@ -108,17 +109,6 @@ pub fn shm_ftruncate(fd: c_int, length: c_long) -> c_int {
     };
     std::mem::forget(file);
     result
-}
-
-/// # Safety
-/// `p` must point to at least 8 writable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn aircrab_hcton64(num: u64, p: *mut u8) {
-    if p.is_null() {
-        return;
-    }
-    let out = unsafe { std::slice::from_raw_parts_mut(p, 8) };
-    hcton64(num, out);
 }
 
 /// # Safety
