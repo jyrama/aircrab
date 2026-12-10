@@ -94,21 +94,6 @@ static void test_byte_order(void) {
   }
 }
 
-static void test_timespec(void) {
-  static const int64_t secs[] = {0, 1, -1, 123456789, INT64_MAX / 2, INT64_MIN / 2};
-  static const int64_t nsecs[] = {0, 1, 999999999, 987654321, -1};
-  char what[128];
-  for (size_t i = 0; i < sizeof(secs) / sizeof(secs[0]); i++) {
-    for (size_t j = 0; j < sizeof(nsecs) / sizeof(nsecs[0]); j++) {
-      struct timespec tn = {secs[i], nsecs[j]};
-      uint64_t c = timespec_to_ns(&tn);
-      uint64_t r = aircrab_timespec_to_ns(tn.tv_sec, tn.tv_nsec);
-      snprintf(what, sizeof(what), "timespec_to_ns(%" PRId64 ", %" PRId64 ")", secs[i], nsecs[j]);
-      check(c == r, what);
-    }
-  }
-}
-
 static void test_get_time_now(void) {
   uint64_t c1 = get_time_now();
   uint64_t r1 = aircrab_get_time_now();
@@ -276,7 +261,6 @@ static void test_layout_guard(void) {
 int main(void) {
   test_layout_guard();
   test_byte_order();
-  test_timespec();
   test_get_time_now();
   test_shm_ftruncate();
   test_get_device_id();

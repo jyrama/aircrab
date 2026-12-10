@@ -159,11 +159,6 @@ pub const extern "C" fn aircrab_ntoh64(n: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
-pub const extern "C" fn aircrab_timespec_to_ns(sec: i64, nsec: i64) -> u64 {
-    timespec_to_ns(sec, nsec)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn aircrab_get_time_now() -> u64 {
     get_time_now()
 }

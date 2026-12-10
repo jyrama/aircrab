@@ -17,10 +17,6 @@ uint16_t nctohs(const uint8_t *p) { return aircrab_nctohs(p); }
 
 uint64_t ntoh64(const uint64_t n) { return aircrab_ntoh64(n); }
 
-uint64_t timespec_to_ns(struct timespec *tn) {
-  return aircrab_timespec_to_ns((int64_t)tn->tv_sec, (int64_t)tn->tv_nsec);
-}
-
 uint64_t get_time_now(void) { return aircrab_get_time_now(); }
 
 int shm_ftruncate(int fd, off_t length) { return aircrab_shm_ftruncate(fd, (long)length); }
