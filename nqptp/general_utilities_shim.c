@@ -19,4 +19,4 @@ uint64_t ntoh64(const uint64_t n) { return aircrab_ntoh64(n); }
 
 uint64_t get_time_now(void) { return aircrab_get_time_now(); }
 
-int shm_ftruncate(int fd, off_t length) { return aircrab_shm_ftruncate(fd, (long)length); }
+

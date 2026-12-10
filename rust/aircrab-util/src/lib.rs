@@ -164,11 +164,6 @@ pub extern "C" fn aircrab_get_time_now() -> u64 {
     get_time_now()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn aircrab_shm_ftruncate(fd: c_int, length: c_long) -> c_int {
-    shm_ftruncate(fd, length)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

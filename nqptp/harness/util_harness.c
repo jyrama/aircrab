@@ -104,46 +104,6 @@ static void test_get_time_now(void) {
   check(r2 >= r1, "get_time_now monotonic");
 }
 
-static long file_size(const char *path) {
-  struct stat st;
-  if (stat(path, &st) != 0)
-    return -1;
-  return (long)st.st_size;
-}
-
-static void test_shm_ftruncate(void) {
-  char cpath[] = "/tmp/aircrab-util-c-XXXXXX";
-  char rpath[] = "/tmp/aircrab-util-r-XXXXXX";
-  int cfd = mkstemp(cpath);
-  int rfd = mkstemp(rpath);
-  check(cfd >= 0 && rfd >= 0, "mkstemp");
-  if (cfd < 0 || rfd < 0)
-    return;
-  char what[128];
-  // grow from empty
-  snprintf(what, sizeof(what), "shm_ftruncate grow ret");
-  check(shm_ftruncate(cfd, 4096) == aircrab_shm_ftruncate(rfd, 4096), what);
-  snprintf(what, sizeof(what), "shm_ftruncate grow size");
-  check(file_size(cpath) == file_size(rpath) && file_size(cpath) == 4096, what);
-  // already large enough: no-op, size unchanged
-  snprintf(what, sizeof(what), "shm_ftruncate no-op ret");
-  check(shm_ftruncate(cfd, 1024) == aircrab_shm_ftruncate(rfd, 1024), what);
-  snprintf(what, sizeof(what), "shm_ftruncate no-op size");
-  check(file_size(cpath) == file_size(rpath) && file_size(cpath) == 4096, what);
-  // smaller request on a larger file: no-op, size unchanged (never shrinks)
-  snprintf(what, sizeof(what), "shm_ftruncate smaller-request ret");
-  check(shm_ftruncate(cfd, 512) == aircrab_shm_ftruncate(rfd, 512), what);
-  snprintf(what, sizeof(what), "shm_ftruncate smaller-request size");
-  check(file_size(cpath) == file_size(rpath) && file_size(cpath) == 4096, what);
-  // bad fd
-  snprintf(what, sizeof(what), "shm_ftruncate bad fd");
-  check(shm_ftruncate(-1, 4096) == aircrab_shm_ftruncate(-1, 4096), what);
-  close(cfd);
-  close(rfd);
-  unlink(cpath);
-  unlink(rpath);
-}
-
 static void test_get_device_id(void) {
   uint8_t cbuf[64], rbuf[64];
   int clen = 64, rlen = 64;
@@ -262,7 +222,6 @@ int main(void) {
   test_layout_guard();
   test_byte_order();
   test_get_time_now();
-  test_shm_ftruncate();
   test_get_device_id();
   test_self_clock_id();
   test_open_sockets_at_port();

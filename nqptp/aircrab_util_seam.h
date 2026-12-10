@@ -19,7 +19,6 @@ uint32_t aircrab_nctohl(const uint8_t *p);
 uint16_t aircrab_nctohs(const uint8_t *p);
 uint64_t aircrab_ntoh64(uint64_t n);
 uint64_t aircrab_get_time_now(void);
-int aircrab_shm_ftruncate(int fd, long length);
 
 /* nqptp-utilities.c port */
 void aircrab_open_sockets_at_port(const char *node, uint16_t port, sockets_open_bundle *sockets_open_stuff);
