@@ -118,23 +118,6 @@ int epoll_fd;
 uint16_t ptp_event_port = 319;
 uint16_t ptp_general_port = 320;
 
-void goodbye(void) {
-  // close any open sockets
-  unsigned int i;
-  for (i = 0; i < sockets_open_stuff.sockets_open; i++)
-    close(sockets_open_stuff.sockets[i].number);
-
-  // unmap and unlink every client's own shared memory interface. There is no
-  // separate daemon-wide region any more -- a client that uses the default
-  // name simply gets a client record called NQPTP_INTERFACE_NAME.
-  delete_clients();
-
-  if (epoll_fd != -1)
-    close(epoll_fd);
-
-  debug(1, "goodbye");
-}
-
 void intHandler(__attribute__((unused)) int k) {
   debug(1, "exit on SIGINT");
   exit(EXIT_SUCCESS);

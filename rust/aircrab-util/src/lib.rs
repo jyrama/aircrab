@@ -5,6 +5,7 @@
 
 pub(crate) mod logging;
 pub(crate) mod nqptp_clock_sources;
+pub(crate) mod nqptp_goodbye;
 pub(crate) mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};

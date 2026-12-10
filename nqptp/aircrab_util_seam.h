@@ -33,11 +33,13 @@ const char *aircrab_get_client_name(const client_record *clients, int client_id)
 int aircrab_client_is_in_use(const client_record *clients, int client_id);
 int aircrab_get_client_id(client_record *clients, const char *client_shared_memory_interface_name);
 int aircrab_delete_client(client_record *clients, int client_id);
-int aircrab_delete_clients(client_record *clients);
 int aircrab_find_clock_source_record(const char *sender_string, clock_source_private_data *clocks_private_info);
 int aircrab_create_clock_source_record(const char *sender_string, clock_source_private_data *clocks_private_info);
 void aircrab_update_master_clock_info(const client_record *clients, int client_id, uint64_t master_clock_id,
                                       const char *ip, uint64_t local_time, uint64_t local_to_master_offset,
                                       uint64_t clock_change_offset, uint64_t mastership_start_time);
+
+/* nqptp.c goodbye() port */
+void aircrab_goodbye(sockets_open_bundle *sockets_open_stuff, client_record *clients, int epoll_fd);
 
 #endif

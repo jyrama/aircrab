@@ -505,14 +505,6 @@ pub extern "C" fn aircrab_delete_client(clients: *mut ClientRecord, client_id: c
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn aircrab_delete_clients(clients: *mut ClientRecord) -> c_int {
-    if clients.is_null() {
-        return -1;
-    }
-    delete_clients(unsafe { std::slice::from_raw_parts_mut(clients, MAX_CLIENTS) })
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn aircrab_find_clock_source_record(
     sender: *const c_char,
     clocks: *mut ClockSourcePrivateData,

@@ -109,7 +109,7 @@ fn main() {
         Command_::Nqptp => {
             let out = harness.join("build");
             write_config_h(&out);
-            cc(&nqptp, &out, "nqptp", &nqptp.join("nqptp-utilities.c"), &nqptp.join("nqptp-clock-sources.c"), &[&nqptp.join("general-utilities.c")], true, false);
+            cc(&nqptp, &out, "nqptp", &nqptp.join("nqptp-utilities.c"), &nqptp.join("nqptp-clock-sources.c"), &[&nqptp.join("general-utilities.c"), &nqptp.join("nqptp-goodbye.c")], true, false);
         }
         Command_::NqptpRust => {
             cargo_build_util();
@@ -121,7 +121,7 @@ fn main() {
                 "nqptp",
                 &nqptp.join("nqptp_utilities_shim.c"),
                 &nqptp.join("nqptp_clock_sources_shim.c"),
-                &[&nqptp.join("general_utilities_shim.c")],
+                &[&nqptp.join("general_utilities_shim.c"), &nqptp.join("nqptp_goodbye_shim.c")],
                 false,
                 true,
             );
