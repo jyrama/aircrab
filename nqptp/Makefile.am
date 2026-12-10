@@ -14,7 +14,13 @@ RUST_LIB = $(RUST_WORKSPACE)/target/release/libaircrab_util.a
 RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
   $(RUST_WORKSPACE)/Cargo.lock \
   $(RUST_WORKSPACE)/aircrab-util/Cargo.toml \
-  $(wildcard $(RUST_WORKSPACE)/aircrab-util/src/*.rs)
+  $(RUST_WORKSPACE)/aircrab-util/src/lib.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/logging.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_awakening.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_clock_sources.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_control_port.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_goodbye.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_utilities.rs
 
 BUILT_SOURCES = $(RUST_LIB)
 CLEANFILES = $(RUST_LIB)
