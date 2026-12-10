@@ -204,7 +204,7 @@ static void test_client_lifecycle(void) {
   check(memcmp(clients[c1].shared_memory, clients[r1].shared_memory,
                sizeof(struct shm_structure)) == 0, what);
   snprintf(what, sizeof(what), "delete_client");
-  check(delete_client(c1) == 0 && aircrab_delete_client(clients, r1) == 0 &&
+  check(delete_client(c1) == 0 && delete_client(r1) == 0 &&
             client_is_in_use(c1) == 0 && aircrab_client_is_in_use(clients, r1) == 0, what);
 }
 

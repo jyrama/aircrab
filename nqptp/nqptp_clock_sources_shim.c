@@ -19,8 +19,6 @@ int get_client_id(char *client_shared_memory_interface_name) {
   return aircrab_get_client_id(clients, client_shared_memory_interface_name);
 }
 
-int delete_client(int client_id) { return aircrab_delete_client(clients, client_id); }
-
 int find_clock_source_record(char *sender_string, clock_source_private_data *clocks_private_info) {
   return aircrab_find_clock_source_record(sender_string, clocks_private_info);
 }
