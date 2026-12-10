@@ -20,6 +20,7 @@ dependencies = [
 name = "aircrab-util"
 version = "0.1.0"
 dependencies = [
+ "byteorder",
  "rustix",
  "tracing",
  "tracing-subscriber",
@@ -80,6 +81,12 @@ name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+
+[[package]]
+name = "byteorder"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "cfg-if"

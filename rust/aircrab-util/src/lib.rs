@@ -12,31 +12,33 @@ pub(crate) mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};
 
+use byteorder::{BigEndian, ByteOrder};
+
 /// Serializes tests that mutate the global debug level.
 #[cfg(test)]
 pub(crate) static DEBUG_LEVEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Write `num` as 8 big-endian bytes into `out` (C: hcton64).
 pub fn hcton64(num: u64, out: &mut [u8]) {
-    out[..8].copy_from_slice(&num.to_be_bytes());
+    BigEndian::write_u64(out, num);
 }
 
 /// Read 8 big-endian bytes (C: nctoh64).
 #[must_use]
 pub fn nctoh64(p: &[u8]) -> u64 {
-    u64::from_be_bytes(p[..8].try_into().unwrap_or([0; 8]))
+    BigEndian::read_u64(p)
 }
 
 /// Read 4 big-endian bytes (C: nctohl).
 #[must_use]
 pub fn nctohl(p: &[u8]) -> u32 {
-    u32::from_be_bytes(p[..4].try_into().unwrap_or([0; 4]))
+    BigEndian::read_u32(p)
 }
 
 /// Read 2 big-endian bytes (C: nctohs).
 #[must_use]
 pub fn nctohs(p: &[u8]) -> u16 {
-    u16::from_be_bytes(p[..2].try_into().unwrap_or([0; 2]))
+    BigEndian::read_u16(p)
 }
 
 /// Host-order u64 to network order, matching the C ntoh64 semantics.
