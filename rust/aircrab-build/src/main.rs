@@ -77,13 +77,14 @@ fn base_cc(nqptp: &Path, out: &Path) -> Command {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, clock_sources_src: &Path, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
+fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, clock_sources_src: &Path, control_port_src: &Path, extra_sources: &[&Path], with_debug_c: bool, link_rust: bool) {
     let mut cmd = base_cc(nqptp, out);
     cmd.arg("-o")
         .arg(out.join(binary));
     cmd.arg(nqptp.join("nqptp.c"))
         .arg(clock_sources_src)
         .arg(nqptp.join("nqptp-message-handlers.c"))
+        .arg(control_port_src)
         .arg(utilities_src);
     for src in extra_sources {
         cmd.arg(src);
@@ -109,7 +110,7 @@ fn main() {
         Command_::Nqptp => {
             let out = harness.join("build");
             write_config_h(&out);
-            cc(&nqptp, &out, "nqptp", &nqptp.join("nqptp-utilities.c"), &nqptp.join("nqptp-clock-sources.c"), &[&nqptp.join("general-utilities.c")], true, false);
+            cc(&nqptp, &out, "nqptp", &nqptp.join("nqptp-utilities.c"), &nqptp.join("nqptp-clock-sources.c"), &nqptp.join("nqptp-control-port.c"), &[&nqptp.join("general-utilities.c"), &nqptp.join("nqptp-goodbye.c"), &nqptp.join("nqptp-awakening.c")], true, false);
         }
         Command_::NqptpRust => {
             cargo_build_util();
@@ -121,7 +122,8 @@ fn main() {
                 "nqptp",
                 &nqptp.join("nqptp_utilities_shim.c"),
                 &nqptp.join("nqptp_clock_sources_shim.c"),
-                &[&nqptp.join("general_utilities_shim.c")],
+                &nqptp.join("nqptp_control_port_shim.c"),
+                &[&nqptp.join("general_utilities_shim.c"), &nqptp.join("nqptp_goodbye_shim.c"), &nqptp.join("nqptp_awakening_shim.c")],
                 false,
                 true,
             );

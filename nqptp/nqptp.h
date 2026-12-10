@@ -46,4 +46,6 @@ void send_awakening_announcement_sequence(const uint64_t clock_id, const char *c
                                           const int ip_family, const uint8_t priority1,
                                           const uint8_t priority2);
 
+void goodbye(void);
+
 #endif

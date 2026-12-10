@@ -4,10 +4,15 @@
 //! (`aircrab_*` symbols) so the C trees can call in without symbol collisions.
 
 pub(crate) mod logging;
+pub(crate) mod nqptp_awakening;
 pub(crate) mod nqptp_clock_sources;
+pub(crate) mod nqptp_control_port;
+pub(crate) mod nqptp_goodbye;
 pub(crate) mod nqptp_utilities;
 
 use std::os::raw::{c_int, c_long};
+
+use byteorder::{ByteOrder, NetworkEndian};
 
 /// Serializes tests that mutate the global debug level.
 #[cfg(test)]
@@ -15,25 +20,25 @@ pub(crate) static DEBUG_LEVEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex
 
 /// Write `num` as 8 big-endian bytes into `out` (C: hcton64).
 pub fn hcton64(num: u64, out: &mut [u8]) {
-    out[..8].copy_from_slice(&num.to_be_bytes());
+    NetworkEndian::write_u64(out, num);
 }
 
 /// Read 8 big-endian bytes (C: nctoh64).
 #[must_use]
 pub fn nctoh64(p: &[u8]) -> u64 {
-    u64::from_be_bytes(p[..8].try_into().unwrap_or([0; 8]))
+    NetworkEndian::read_u64(p)
 }
 
 /// Read 4 big-endian bytes (C: nctohl).
 #[must_use]
 pub fn nctohl(p: &[u8]) -> u32 {
-    u32::from_be_bytes(p[..4].try_into().unwrap_or([0; 4]))
+    NetworkEndian::read_u32(p)
 }
 
 /// Read 2 big-endian bytes (C: nctohs).
 #[must_use]
 pub fn nctohs(p: &[u8]) -> u16 {
-    u16::from_be_bytes(p[..2].try_into().unwrap_or([0; 2]))
+    NetworkEndian::read_u16(p)
 }
 
 /// Host-order u64 to network order, matching the C ntoh64 semantics.
@@ -110,17 +115,6 @@ pub fn shm_ftruncate(fd: c_int, length: c_long) -> c_int {
 }
 
 /// # Safety
-/// `p` must point to at least 8 writable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn aircrab_hcton64(num: u64, p: *mut u8) {
-    if p.is_null() {
-        return;
-    }
-    let out = unsafe { std::slice::from_raw_parts_mut(p, 8) };
-    hcton64(num, out);
-}
-
-/// # Safety
 /// `p` must point to at least 8 readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn aircrab_nctoh64(p: *const u8) -> u64 {
@@ -159,18 +153,8 @@ pub const extern "C" fn aircrab_ntoh64(n: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
-pub const extern "C" fn aircrab_timespec_to_ns(sec: i64, nsec: i64) -> u64 {
-    timespec_to_ns(sec, nsec)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn aircrab_get_time_now() -> u64 {
     get_time_now()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn aircrab_shm_ftruncate(fd: c_int, length: c_long) -> c_int {
-    shm_ftruncate(fd, length)
 }
 
 #[cfg(test)]

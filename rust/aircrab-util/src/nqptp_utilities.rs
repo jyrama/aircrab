@@ -3,25 +3,19 @@
 //! seam (`aircrab_*` symbols). Linux-only constants (targets are GNU/Linux
 //! only); unsafe is confined to this seam module.
 
-use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
+use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::os::fd::AsRawFd;
-
-use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
-use rustix::net::addr::{SocketAddrLen, SocketAddrStorage};
-use rustix::net::sockopt::set_ipv6_v6only;
-use rustix::net::{AddressFamily, Protocol, SocketAddrAny, SocketType, bind, socket};
 
 use crate::logging;
 use crate::nctoh64;
 
-// Linux constants (only the ones the hand-rolled getaddrinfo/getifaddrs
-// externs below still need; sockets/fcntl go through rustix).
-const AF_UNSPEC: c_int = 0;
+// Linux constants (only the ones the hand-rolled getifaddrs extern below and
+// the C-compatible socket records still need; resolution and sockets go
+// through the stdlib).
+const AF_INET: c_int = 2;
 const AF_INET6: c_int = 10;
 const AF_PACKET: u16 = 17;
-const SOCK_DGRAM: c_int = 2;
-const IPPROTO_UDP: c_int = 17;
-const AI_PASSIVE: c_int = 1;
 const EACCES: c_int = 13;
 
 pub const MAX_OPEN_SOCKETS: usize = 16;
@@ -37,20 +31,6 @@ pub struct SocketInfo {
 pub struct SocketsOpenBundle {
     pub sockets_open: c_uint,
     pub sockets: [SocketInfo; MAX_OPEN_SOCKETS],
-}
-
-// Field names mirror the C structs (getaddrinfo/ifaddrs/sockaddr_ll) verbatim.
-#[repr(C)]
-#[allow(clippy::struct_field_names)]
-pub struct AddrInfo {
-    pub ai_flags: c_int,
-    pub ai_family: c_int,
-    pub ai_socktype: c_int,
-    pub ai_protocol: c_int,
-    pub ai_addrlen: u32,
-    pub ai_addr: *mut c_void,
-    pub ai_canonname: *mut c_char,
-    pub ai_next: *mut Self,
 }
 
 // Prefix of struct ifaddrs: only the fields the C original reads.
@@ -73,31 +53,6 @@ struct SockAddrLl {
     sll_pkttype: u8,
     sll_halen: u8,
     sll_addr: [u8; 8],
-}
-
-/// Safe iterator over the C-owned getaddrinfo linked list (freed by
-/// `freeaddrinfo` only after iteration); the single `unsafe` lives in `next()`.
-pub struct AddrInfoIter<'a> {
-    cur: *mut AddrInfo,
-    _m: std::marker::PhantomData<&'a AddrInfo>,
-}
-
-impl AddrInfoIter<'_> {
-    pub const fn new(head: *mut AddrInfo) -> Self {
-        Self { cur: head, _m: std::marker::PhantomData }
-    }
-}
-
-impl<'a> Iterator for AddrInfoIter<'a> {
-    type Item = &'a AddrInfo;
-    fn next(&mut self) -> Option<&'a AddrInfo> {
-        if self.cur.is_null() {
-            return None;
-        }
-        let r = unsafe { &*self.cur };
-        self.cur = r.ai_next;
-        Some(r)
-    }
 }
 
 /// Safe iterator over the C-owned `getifaddrs` linked list.
@@ -134,96 +89,66 @@ impl IfAddrs {
     }
 }
 
-// getaddrinfo/getifaddrs are not covered by rustix or nix, so they stay as
-// hand-rolled externs (the only remaining ones in this module).
+// getifaddrs is not covered by rustix, nix or the stdlib, so it stays as a
+// hand-rolled extern (the only remaining one in this module). Name resolution
+// uses std::net::ToSocketAddrs and sockets use std::net::UdpSocket instead of
+// getaddrinfo + rustix.
 unsafe extern "C" {
-    pub fn getaddrinfo(
-        node: *const c_char,
-        service: *const c_char,
-        hints: *const AddrInfo,
-        res: *mut *mut AddrInfo,
-    ) -> c_int;
-    pub fn freeaddrinfo(res: *mut AddrInfo);
-    pub fn gai_strerror(e: c_int) -> *const c_char;
     fn getifaddrs(ifap: *mut *mut IfAddrs) -> c_int;
     fn freeifaddrs(ifa: *mut IfAddrs);
 }
 
-/// One getaddrinfo result: open, v6-only, bind, nonblock. Returns the raw fd
-/// on success. The C original never closes these sockets, so the `OwnedFd` is
-/// leaked on success (and dropped on failure, which the C leaks — observable
-/// behavior is identical since only successful sockets are recorded).
-fn try_open_one(p_ref: &AddrInfo) -> Option<c_int> {
-    let owned = socket(
-        AddressFamily::from_raw(u16::try_from(p_ref.ai_family).unwrap_or(0)),
-        SocketType::DGRAM,
-        Some(Protocol::from_raw(
-            std::num::NonZeroU32::new(IPPROTO_UDP as u32).expect("IPPROTO_UDP is nonzero"),
-        )),
-    )
-    .ok()?;
-    // Linux defines IPV6_V6ONLY: always set it on v6 sockets.
-    if p_ref.ai_family == AF_INET6 {
-        set_ipv6_v6only(&owned, true).ok()?;
-    }
-    let addr = unsafe {
-        SocketAddrAny::read(
-            p_ref.ai_addr as *const SocketAddrStorage,
-            p_ref.ai_addrlen as SocketAddrLen,
-        )
-    };
-    bind(&owned, &addr).ok()?;
-    if let Ok(flags) = fcntl_getfl(&owned) {
-        let _ = fcntl_setfl(&owned, flags | OFlags::NONBLOCK);
-    }
-    let fd = owned.as_raw_fd();
-    std::mem::forget(owned);
+/// Bind one UDP socket to `addr`, nonblocking. Returns the raw fd on success.
+/// The C original never closes these sockets, so the `UdpSocket` is leaked on
+/// success (and dropped on failure, which the C leaks — observable behavior is
+/// identical since only successful sockets are recorded).
+fn try_open_one(addr: SocketAddr) -> Option<c_int> {
+    let sock = UdpSocket::bind(addr).ok()?;
+    // Dual-stack change made during the stdlib conversion: the C original set
+    // IPV6_V6ONLY on v6 sockets; we no longer do (rustix still offers it as
+    // rustix::net::sockopt::set_ipv6_v6only if a v6-only socket is ever needed).
+    sock.set_nonblocking(true).ok()?;
+    let fd = sock.as_raw_fd();
+    std::mem::forget(sock);
     Some(fd)
 }
 
 /// C: `open_sockets_at_port`. Opens UDP sockets (IPv6 and IPv4) bound to `port`
-/// and records them in `bundle`.
+/// and records them in `bundle`. Resolution uses the stdlib
+/// (`ToSocketAddrs`); the wildcard case binds the v4 and v6 unspecified
+/// addresses directly, in that order like `getaddrinfo(AI_PASSIVE, AF_UNSPEC)`
+/// on Linux. Without `IPV6_V6ONLY` only one of the two wildcard binds succeeds,
+/// so the v4 socket is the one kept.
 pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut SocketsOpenBundle) {
-    let hints = AddrInfo {
-        ai_flags: AI_PASSIVE,
-        ai_family: AF_UNSPEC,
-        ai_socktype: SOCK_DGRAM,
-        ai_protocol: 0,
-        ai_addrlen: 0,
-        ai_addr: std::ptr::null_mut(),
-        ai_canonname: std::ptr::null_mut(),
-        ai_next: std::ptr::null_mut(),
-    };
-    let portstr = CString::new(format!("{port}")).expect("port number has no NUL");
-    let node_ptr = node.map_or(std::ptr::null(), CStr::as_ptr);
-    let mut info: *mut AddrInfo = std::ptr::null_mut();
-    let ret = unsafe {
-        getaddrinfo(
-            node_ptr,
-            portstr.as_ptr(),
-            std::ptr::addr_of!(hints),
-            std::ptr::addr_of_mut!(info),
-        )
-    };
-    if ret != 0 {
-        let err = logging::c_str(unsafe { gai_strerror(ret) });
-        logging::die(format!("getifaddrs: {err}"));
-    }
+    let addrs: Vec<SocketAddr> = node.map_or_else(
+        || {
+            vec![
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
+                SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port),
+            ]
+        },
+        |n| {
+            let host = n.to_string_lossy();
+            match (host.as_ref(), port).to_socket_addrs() {
+                Ok(iter) => iter.collect(),
+                Err(e) => logging::die(format!("cannot resolve {host}: {e}")),
+            }
+        },
+    );
 
     let mut sockets_opened: c_int = 0;
-    for p_ref in AddrInfoIter::new(info) {
-        if let Some(fd) = try_open_one(p_ref) {
+    for addr in addrs {
+        if let Some(fd) = try_open_one(addr) {
             let idx = bundle.sockets_open as usize;
             bundle.sockets[idx] = SocketInfo {
                 number: fd,
                 port,
-                family: p_ref.ai_family,
+                family: if addr.is_ipv4() { AF_INET } else { AF_INET6 },
             };
             bundle.sockets_open += 1;
             sockets_opened += 1;
         }
     }
-    unsafe { freeaddrinfo(info) };
     if sockets_opened == 0 {
         let e = std::io::Error::last_os_error();
         let raw = e.raw_os_error().unwrap_or(0);

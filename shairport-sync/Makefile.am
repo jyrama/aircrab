@@ -46,7 +46,7 @@ RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
 # Always let cargo run (it no-ops fast when fresh) so a changed Cargo.lock or
 # any workspace edit can never leave a stale staticlib behind; make relinks
 # only when cargo actually rewrites the .a.
-.PHONY: rust-lib-force
+.PHONY: rust-lib-force rust-util-lib-force gitversion-check
 $(RUST_LIB): $(RUST_SRCS) rust-lib-force
 	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-cli
 
@@ -62,7 +62,6 @@ RUST_UTIL_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
   $(RUST_WORKSPACE)/aircrab-util/src/logging.rs
 UTIL_LOG_LIB = libaircrab_util_logweak.a
 
-.PHONY: rust-util-lib-force
 $(RUST_UTIL_LIB): $(RUST_UTIL_SRCS) rust-util-lib-force
 	cd $(RUST_WORKSPACE) && @CARGO@ build --release --package aircrab-util
 
@@ -110,7 +109,6 @@ endif
 # include version information from git if available
 if USE_GIT_VERSION
 ## Check if the git version information has changed and rebuild gitversion.h if so
-.PHONY: gitversion-check
 gitversion-check: 
 	$(top_srcdir)/verify-gitversion
 

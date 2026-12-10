@@ -2,8 +2,8 @@
 //! per-client clock-source records) behind an extern "C" seam (`aircrab_*`
 //! symbols). The `clients[]` array itself stays a C global in the shim; the
 //! Rust functions take it as a pointer. shm/mmap/umask go through rustix;
-//! getaddrinfo is shared with `nqptp_utilities` (hand-rolled extern, not covered
-//! by `rustix`/`nix`). Struct layouts mirror nqptp-shm-structures.h /
+//! IP parsing uses the stdlib (`IpAddr`). Struct layouts mirror
+//! nqptp-shm-structures.h /
 //! nqptp-clock-sources.h exactly (the `shm_structure` one is the SMI v11 ABI).
 
 // C-ABI seam code: index/pointer casts are inherent to the FFI boundary.
@@ -28,8 +28,6 @@ use rustix::shm::{Mode, OFlags};
 
 use crate::logging;
 #[cfg(not(miri))]
-use crate::nqptp_utilities::{AddrInfo, AddrInfoIter, freeaddrinfo, getaddrinfo};
-#[cfg(not(miri))]
 use crate::shm_ftruncate;
 
 pub const MAX_CLIENTS: usize = 16;
@@ -38,9 +36,6 @@ pub const NQPTP_SHM_STRUCTURES_VERSION: u16 = 11;
 
 // enum clock_flags { clock_is_in_use, clock_is_master } -- bit index 0
 const CLOCK_IS_IN_USE: u8 = 1 << 0;
-// getaddrinfo hint (Linux)
-const AI_NUMERICHOST: c_int = 4;
-const AF_UNSPEC: c_int = 0;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -90,7 +85,7 @@ pub struct ClockSourcePrivateData {
 
 impl ClockSourcePrivateData {
     #[allow(dead_code)] // used by the shim-side init and tests
-    const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         ip: [0; 64],
         family: 0,
         follow_up_number: 0,
@@ -354,26 +349,15 @@ pub fn find_clock_source_record(
 
 #[cfg(not(miri))]
 fn resolve_numeric_host_family(sender: *const c_char) -> Option<c_int> {
-    let hints = AddrInfo {
-        ai_flags: AI_NUMERICHOST,
-        ai_family: AF_UNSPEC,
-        ai_socktype: 0,
-        ai_protocol: 0,
-        ai_addrlen: 0,
-        ai_addr: std::ptr::null_mut(),
-        ai_canonname: std::ptr::null_mut(),
-        ai_next: std::ptr::null_mut(),
-    };
-    let mut res: *mut AddrInfo = std::ptr::null_mut();
-    let ret = unsafe { getaddrinfo(sender, std::ptr::null(), std::ptr::addr_of!(hints), std::ptr::addr_of_mut!(res)) };
-    if ret != 0 {
-        let err = logging::c_str(unsafe { crate::nqptp_utilities::gai_strerror(ret) });
-        logging::log_debug(1, format!("cannot getaddrinfo for ip: {err}."));
-        return None;
+    let text = String::from_utf8_lossy(c_bytes(sender));
+    match text.parse::<std::net::IpAddr>() {
+        Ok(ip) if ip.is_ipv4() => Some(2),
+        Ok(_) => Some(10),
+        Err(_) => {
+            logging::log_debug(1, format!("cannot parse ip: {text}."));
+            None
+        }
     }
-    let family = AddrInfoIter::new(res).next().map_or(0, |r| r.ai_family);
-    unsafe { freeaddrinfo(res) };
-    Some(family)
 }
 
 #[cfg(miri)]
@@ -489,30 +473,6 @@ pub extern "C" fn aircrab_client_is_in_use(clients: *const ClientRecord, client_
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn aircrab_get_client_id(clients: *mut ClientRecord, name: *const c_char) -> c_int {
-    if clients.is_null() {
-        return -1;
-    }
-    get_client_id(unsafe { std::slice::from_raw_parts_mut(clients, MAX_CLIENTS) }, name)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn aircrab_delete_client(clients: *mut ClientRecord, client_id: c_int) -> c_int {
-    if clients.is_null() {
-        return -1;
-    }
-    delete_client(unsafe { std::slice::from_raw_parts_mut(clients, MAX_CLIENTS) }, client_id)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn aircrab_delete_clients(clients: *mut ClientRecord) -> c_int {
-    if clients.is_null() {
-        return -1;
-    }
-    delete_clients(unsafe { std::slice::from_raw_parts_mut(clients, MAX_CLIENTS) })
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn aircrab_find_clock_source_record(
     sender: *const c_char,
     clocks: *mut ClockSourcePrivateData,
@@ -521,17 +481,6 @@ pub extern "C" fn aircrab_find_clock_source_record(
         return -1;
     }
     find_clock_source_record(sender, unsafe { std::slice::from_raw_parts(clocks, MAX_CLOCKS) })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn aircrab_create_clock_source_record(
-    sender: *const c_char,
-    clocks: *mut ClockSourcePrivateData,
-) -> c_int {
-    if clocks.is_null() {
-        return -1;
-    }
-    create_clock_source_record(sender, unsafe { std::slice::from_raw_parts_mut(clocks, MAX_CLOCKS) })
 }
 
 #[allow(clippy::too_many_arguments)]

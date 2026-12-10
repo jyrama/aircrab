@@ -1,9 +1,9 @@
 bin_PROGRAMS = nqptp
-# general-utilities.c, nqptp-utilities.c, nqptp-clock-sources.c and debug.c
-# are replaced by the Rust seam: the *_shim.c files forward to the
-# aircrab-util staticlib, which also provides the debug.h logging symbols
-# (tracing-subscriber backed).
-nqptp_SOURCES = nqptp.c nqptp-message-handlers.c general_utilities_shim.c nqptp_utilities_shim.c nqptp_clock_sources_shim.c
+# general-utilities.c, nqptp-utilities.c, nqptp-clock-sources.c, nqptp-goodbye.c,
+# nqptp-awakening.c, nqptp-control-port.c and debug.c are replaced by the Rust
+# seam: the *_shim.c files forward to the aircrab-util staticlib, which also
+# provides the debug.h logging symbols (tracing-subscriber backed).
+nqptp_SOURCES = nqptp.c nqptp-message-handlers.c nqptp_goodbye_shim.c nqptp_awakening_shim.c nqptp_control_port_shim.c general_utilities_shim.c nqptp_utilities_shim.c nqptp_clock_sources_shim.c
 man_MANS = nqptp.8
 
 AM_CFLAGS = -fno-common -Wall -Wextra -pthread --include=config.h
@@ -14,7 +14,13 @@ RUST_LIB = $(RUST_WORKSPACE)/target/release/libaircrab_util.a
 RUST_SRCS = $(RUST_WORKSPACE)/Cargo.toml \
   $(RUST_WORKSPACE)/Cargo.lock \
   $(RUST_WORKSPACE)/aircrab-util/Cargo.toml \
-  $(wildcard $(RUST_WORKSPACE)/aircrab-util/src/*.rs)
+  $(RUST_WORKSPACE)/aircrab-util/src/lib.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/logging.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_awakening.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_clock_sources.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_control_port.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_goodbye.rs \
+  $(RUST_WORKSPACE)/aircrab-util/src/nqptp_utilities.rs
 
 BUILT_SOURCES = $(RUST_LIB)
 CLEANFILES = $(RUST_LIB)
