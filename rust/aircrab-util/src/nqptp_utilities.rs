@@ -436,6 +436,61 @@ mod tests {
     }
 
     #[test]
+    fn ifaddrs_iter_walks_synthetic_list() {
+        const AF_INET: u16 = 2;
+        #[repr(C)]
+        struct FakeSockAddr {
+            family: u16,
+        }
+        let ll_addr = SockAddrLl {
+            sll_family: AF_PACKET,
+            sll_protocol: 0,
+            sll_ifindex: 2,
+            sll_hatype: 0,
+            sll_pkttype: 0,
+            sll_halen: 6,
+            sll_addr: [0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0, 0],
+        };
+        let inet_addr = FakeSockAddr { family: AF_INET };
+        let mut eth0 = Box::new(IfAddrs {
+            ifa_next: std::ptr::null_mut(),
+            ifa_name: c"eth0".as_ptr().cast_mut(),
+            ifa_flags: 0,
+            ifa_addr: std::ptr::addr_of!(ll_addr).cast_mut().cast::<c_void>(),
+        });
+        let mut lo = Box::new(IfAddrs {
+            ifa_next: std::ptr::null_mut(),
+            ifa_name: c"lo".as_ptr().cast_mut(),
+            ifa_flags: 0,
+            ifa_addr: std::ptr::addr_of!(inet_addr).cast_mut().cast::<c_void>(),
+        });
+        let mut none_entry = Box::new(IfAddrs {
+            ifa_next: std::ptr::null_mut(),
+            ifa_name: c"dummy".as_ptr().cast_mut(),
+            ifa_flags: 0,
+            ifa_addr: std::ptr::null_mut(),
+        });
+        lo.ifa_next = &raw mut *none_entry;
+        eth0.ifa_next = &raw mut *lo;
+        let iter = IfAddrsIter {
+            cur: &raw mut *eth0,
+            _m: std::marker::PhantomData,
+        };
+        let names: Vec<String> = iter
+            .map(|e| unsafe { CStr::from_ptr(e.ifa_name) }.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["eth0", "lo", "dummy"]);
+        let first = &*eth0;
+        let ll = first.link_addr().expect("AF_PACKET entry has a link addr");
+        assert_eq!(ll.sll_halen, 6);
+        assert_eq!(ll.sll_addr[..6], [0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
+        let second = unsafe { &*first.ifa_next };
+        assert!(second.link_addr().is_none(), "AF_INET is not a link-layer addr");
+        let third = unsafe { &*second.ifa_next };
+        assert!(third.link_addr().is_none(), "null ifa_addr yields None");
+    }
+
+    #[test]
     #[cfg_attr(miri, ignore)]
     fn device_id_and_clock_id_are_consistent() {
         let mut len: c_int = 64;

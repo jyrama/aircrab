@@ -51,11 +51,11 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Install miri + rust-src components
         run: rustup component add miri rust-src
-      # Isolation is disabled because several unit tests touch the real
-      # clock/filesystem; UB checking of the Rust code is unaffected. Tests that
-      # call C foreign functions are skipped via #[cfg_attr(miri, ignore)].
+      # Fully isolated and deterministic: clocks/shm are faked under cfg(miri)
+      # and tests touching C foreign functions or the real filesystem are
+      # skipped via #[cfg_attr(miri, ignore)].
       - name: cargo miri test
-        run: MIRIFLAGS=-Zmiri-disable-isolation cargo miri test --manifest-path rust/Cargo.toml --workspace
+        run: cargo miri test --manifest-path rust/Cargo.toml --workspace
 
   harness:
     name: abi + nqptp harness (${{ matrix.runner }})
