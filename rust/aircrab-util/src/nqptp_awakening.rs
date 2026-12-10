@@ -1,20 +1,17 @@
 //! Port of `send_awakening_announcement_sequence()` from nqptp/nqptp.c behind
 //! an extern "C" seam. Packed PTP structs mirror nqptp-ptp-definitions.h.
 
-use std::ffi::{CStr, CString, c_char, c_int};
+use std::ffi::{CStr, c_char, c_int};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use rustix::fd::BorrowedFd;
-use rustix::net::addr::{SocketAddrLen, SocketAddrStorage};
 use rustix::net::{SendFlags, SocketAddrAny, sendto};
 
-use crate::nqptp_utilities::{AddrInfo, SocketsOpenBundle, freeaddrinfo, get_self_clock_id, getaddrinfo};
+use crate::nqptp_utilities::{SocketsOpenBundle, get_self_clock_id};
 
-const AF_UNSPEC: c_int = 0;
 const AF_INET: c_int = 2;
 const AF_INET6: c_int = 10;
-const SOCK_DGRAM: c_int = 2;
-const AI_ADDRCONFIG: c_int = 0x0020;
 
 // enum messageType in nqptp-ptp-definitions.h: Sync=0 .. Announce=11.
 const ANNOUNCE: u8 = 11;
@@ -119,28 +116,19 @@ pub fn send_awakening_announcement_sequence(
         return;
     }
 
-    let portname = CString::new(format!("{ptp_general_port}")).expect("port number has no NUL");
-    let hints = AddrInfo {
-        ai_flags: AI_ADDRCONFIG,
-        ai_family: AF_UNSPEC,
-        ai_socktype: SOCK_DGRAM,
-        ai_protocol: 0,
-        ai_addrlen: 0,
-        ai_addr: std::ptr::null_mut(),
-        ai_canonname: std::ptr::null_mut(),
-        ai_next: std::ptr::null_mut(),
-    };
-    let mut res: *mut AddrInfo = std::ptr::null_mut();
-    let err = unsafe { getaddrinfo(clock_ip.as_ptr(), portname.as_ptr(), &raw const hints, &raw mut res) };
-    if err != 0 {
-        tracing::debug!("failed to resolve remote socket address (err={err})");
+    let Some(addr) = (clock_ip.to_string_lossy().as_ref(), ptp_general_port)
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut it| it.next())
+    else {
+        tracing::debug!("failed to resolve remote socket address");
         return;
-    }
+    };
+    let addr = match addr {
+        SocketAddr::V4(a) => SocketAddrAny::from(a),
+        SocketAddr::V6(a) => SocketAddrAny::from(a),
+    };
     unsafe {
-        let addr = SocketAddrAny::read(
-            (*res).ai_addr.cast::<SocketAddrStorage>(),
-            (*res).ai_addrlen as SocketAddrLen,
-        );
         let bytes = std::slice::from_raw_parts(std::ptr::addr_of!(*msg).cast::<u8>(), total_len);
         if let Err(e) = sendto(BorrowedFd::borrow_raw(s), bytes, SendFlags::empty(), &addr) {
             tracing::debug!("result of sendto is {e}.");
@@ -166,7 +154,6 @@ pub fn send_awakening_announcement_sequence(
         if let Err(e) = sendto(BorrowedFd::borrow_raw(s), bytes, SendFlags::empty(), &addr) {
             tracing::debug!("result of second sendto is {e}.");
         }
-        freeaddrinfo(res);
     }
 }
 
