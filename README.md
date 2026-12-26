@@ -92,3 +92,11 @@ the same matrix into `golden/` — handy locally, not used by CI.
 
 Details (Lix install method, substituters, why there is no Actions cache, pinning) live in
 `shell.nix` and the workflow files themselves.
+
+## TODO
+
+- **Adopt `trim-paths`** once Rust 1.101+ is available in nixpkgs (currently pinned to an
+  older rustc). Sanitizes Rust source paths in build artifacts for reproducibility.
+  C `__FILE__` paths in log output are **not** covered by `trim-paths` — they are embedded
+  by the C compiler. The proot fake-root sandbox in the golden CLI tests stays until all C
+  has been ported to Rust and no C paths remain in log output.
