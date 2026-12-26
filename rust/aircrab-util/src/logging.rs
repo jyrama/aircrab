@@ -91,6 +91,18 @@ fn install_subscriber() {
     });
 }
 
+/// Explicitly install the logging subscriber with the configured backend.
+/// Call this once after argument parsing and before any log output, so the
+/// backend is determined by CLI/config settings rather than by whichever
+/// code path happens to emit the first message.
+///
+/// If not called explicitly, the subscriber is installed lazily on the first
+/// message that passes the debug-level filter (see `emit()`).
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_init_logging() {
+    install_subscriber();
+}
+
 pub fn c_str(s: *const c_char) -> String {
     if s.is_null() {
         return String::new();

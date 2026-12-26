@@ -199,6 +199,12 @@ int main(int argc, char **argv) {
     }
   }
 
+#ifdef AIRCRAB_RUST_SEAM
+  // Argument parsing is done -- explicitly install the logging subscriber
+  // so the backend reflects --log-systemd before any log output.
+  aircrab_init_logging();
+#endif
+
   debug_init(debug_level, 0, 1, 1);
 
 #ifdef CONFIG_USE_GIT_VERSION_STRING

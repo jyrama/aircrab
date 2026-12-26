@@ -449,6 +449,11 @@ int parse_options(int argc, char **argv) {
   if (should_exit != 0) {
     exit(rc);
   }
+  // CLI parsing is done -- explicitly install the logging subscriber now so
+  // the backend (stderr vs journald) reflects --log-systemd before any log
+  // output. Config-file log_format still applies live; config-file
+  // log_systemd cannot change the already-installed backend.
+  aircrab_init_logging();
   char *raw_service_name = aircrab_cli_raw_name;
 #ifdef CONFIG_AIRPLAY_2
   char *cli_nqptp_shared_memory_interface_name = NULL;
@@ -831,12 +836,18 @@ int parse_options(int argc, char **argv) {
               str);
       }
 
-      /* Get the log to journald setting. */
+      /* Get the log to journald setting. The logging backend is fixed when
+         aircrab_init_logging() runs (right after CLI parsing, before config
+         file loading), so this setting cannot change the backend -- it can
+         only confirm what the CLI already selected. Use --log-systemd on the
+         command line to select the journald backend. */
       if (config_lookup_string(config.cfg, "diagnostics.log_systemd", &str)) {
         if (strcasecmp(str, "no") == 0) {
           // default: stderr
         } else if (strcasecmp(str, "yes") == 0) {
-          aircrab_set_log_systemd();
+          warn("diagnostics.log_systemd in the config file cannot select the journald backend -- "
+               "the logging subscriber is installed before the config file is read. Use "
+               "--log-systemd on the command line instead.");
         } else
           die("Invalid diagnostics log_systemd option choice \"%s\". It should be \"yes\" or "
               "\"no\"",

@@ -17,5 +17,8 @@ extern char *aircrab_cli_output;
    journald backend selection. */
 int aircrab_set_log_format(const char *name);
 void aircrab_set_log_systemd(void);
+/* Explicitly install the logging subscriber. Call once after CLI parsing
+   and before any log output, so the backend reflects CLI settings. */
+void aircrab_init_logging(void);
 
 #endif
