@@ -12,6 +12,10 @@
 //! - `LOG_OUTPUT` selects the backend (stderr via fmt layer, or journald via
 //!   tracing-journald). The backend is fixed at subscriber-install time (first
 //!   emit); the format preset is read on every event and can change live.
+//!
+//! On the journald backend, the C source location is passed as structured
+//! fields (`code_file`/`code_line`) rather than being prepended to the
+//! message text, and `LOG_FORMAT` is ignored.
 
 use std::ffi::{CStr, VaList, c_char, c_int};
 use std::fmt;
@@ -44,6 +48,10 @@ const OUTPUT_JOURNALD: usize = 1;
 
 static LOG_FORMAT: AtomicUsize = AtomicUsize::new(FORMAT_FULL);
 static LOG_OUTPUT: AtomicUsize = AtomicUsize::new(OUTPUT_STDERR);
+// What was actually installed (journald may fall back to stderr). `emit()`
+// branches on this, not on LOG_OUTPUT, so the fallback path still gets
+// text-formatted output with the file:line prefix.
+static ACTIVE_BACKEND: AtomicUsize = AtomicUsize::new(OUTPUT_STDERR);
 
 // Timing state for the `debug` format preset.
 static NS_TIME_AT_STARTUP: AtomicU64 = AtomicU64::new(0);
@@ -55,7 +63,12 @@ fn install_subscriber() {
         if output == OUTPUT_JOURNALD {
             match tracing_journald::Layer::new() {
                 Ok(layer) => {
-                    let _ = tracing_subscriber::registry().with(layer).try_init();
+                    // No prefix on custom fields: code_file/code_line from the
+                    // C callsite map directly to journald CODE_FILE/CODE_LINE.
+                    let layer = layer.with_field_prefix(None);
+                    if tracing_subscriber::registry().with(layer).try_init().is_ok() {
+                        ACTIVE_BACKEND.store(OUTPUT_JOURNALD, Ordering::SeqCst);
+                    }
                 }
                 Err(_) => {
                     // journald not available (e.g. not running under systemd):
@@ -124,12 +137,41 @@ fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text
     if kind == 3 && !debug_visible(level, debuglev) {
         return;
     }
-    let format = LOG_FORMAT.load(Ordering::SeqCst);
     let file = c_str(filename);
 
-    // The C-side prefix (file:line and, for `debug`, the level label) is
-    // constructed here because the C source location is not visible to the
-    // tracing subscriber -- it only sees logging.rs as the callsite.
+    // Journald backend: structured logging. The C source location goes as
+    // separate tracing fields (code_file/code_line -> journald CODE_FILE/
+    // CODE_LINE via the field-prefix-less layer), not baked into the message.
+    if ACTIVE_BACKEND.load(Ordering::SeqCst) == OUTPUT_JOURNALD {
+        if file.is_empty() {
+            match kind {
+                0 => {
+                    error!("fatal error: {text}");
+                    std::process::exit(1);
+                }
+                1 => warn!("{text}"),
+                2 => info!("{text}"),
+                _ => debug!("{text}"),
+            }
+        } else {
+            match kind {
+                0 => {
+                    error!(code_file = %file, code_line = linenumber, "fatal error: {text}");
+                    std::process::exit(1);
+                }
+                1 => warn!(code_file = %file, code_line = linenumber, "{text}"),
+                2 => info!(code_file = %file, code_line = linenumber, "{text}"),
+                _ => debug!(code_file = %file, code_line = linenumber, "{text}"),
+            }
+        }
+        return;
+    }
+
+    // Stderr backend: text prefix based on the format preset. The C-side
+    // prefix (file:line and, for `debug`, the level label) is constructed
+    // here because the C source location is not visible to the tracing
+    // subscriber -- it only sees logging.rs as the callsite.
+    let format = LOG_FORMAT.load(Ordering::SeqCst);
     let text = match format {
         FORMAT_JOURNALD | FORMAT_SYSLOG => text,
         FORMAT_COMPACT => {
@@ -229,6 +271,11 @@ pub unsafe extern "C" fn aircrab_set_log_format(name: *const c_char) -> c_int {
 /// Select the journald output backend (tracing-journald Layer instead of the
 /// stderr fmt layer). Must be called before the first log emit; the backend
 /// is fixed when the subscriber is installed. After install this is a no-op.
+///
+/// When active, `emit()` passes the C source location as structured tracing
+/// fields (`code_file`/`code_line` -> journald `CODE_FILE`/`CODE_LINE`)
+/// instead of prepending them to the message text. The `LOG_FORMAT` preset
+/// is ignored on this backend -- journald entries are always structured.
 #[unsafe(no_mangle)]
 pub extern "C" fn aircrab_set_log_systemd() {
     LOG_OUTPUT.store(OUTPUT_JOURNALD, Ordering::SeqCst);
