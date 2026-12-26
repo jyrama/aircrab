@@ -310,13 +310,13 @@ where
 
         match format {
             FORMAT_JOURNALD => {
-                write!(writer, "{message}")
+                writeln!(writer, "{message}")
             }
             FORMAT_SYSLOG => {
-                write!(writer, "{}: {}", meta.level(), message)
+                writeln!(writer, "{}: {}", meta.level(), message)
             }
             FORMAT_COMPACT => {
-                write!(writer, "{} {}", meta.level(), message)
+                writeln!(writer, "{} {}", meta.level(), message)
             }
             FORMAT_DEBUG => {
                 let now = get_absolute_time_in_ns();
@@ -328,14 +328,14 @@ where
                 let elapsed = now.wrapping_sub(startup) as f64 / 1e9;
                 #[allow(clippy::cast_precision_loss)]
                 let relative = now.wrapping_sub(last) as f64 / 1e9;
-                write!(writer, "{elapsed:20.9} {relative:20.9} {message}")
+                writeln!(writer, "{elapsed:20.9} {relative:20.9} {message}")
             }
             _ => {
                 // FORMAT_FULL: RFC3339 timestamp, level, target -- same shape
                 // as tracing-subscriber's default.
                 use tracing_subscriber::fmt::time::SystemTime;
                 SystemTime.format_time(&mut writer)?;
-                write!(writer, " {} {}: {}", meta.level(), meta.target(), message)
+                writeln!(writer, " {} {}: {}", meta.level(), meta.target(), message)
             }
         }
     }
