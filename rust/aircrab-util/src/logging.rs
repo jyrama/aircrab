@@ -48,9 +48,10 @@ const OUTPUT_JOURNALD: usize = 1;
 
 static LOG_FORMAT: AtomicUsize = AtomicUsize::new(FORMAT_FULL);
 static LOG_OUTPUT: AtomicUsize = AtomicUsize::new(OUTPUT_STDERR);
-// What was actually installed (journald may fall back to stderr). `emit()`
-// branches on this, not on LOG_OUTPUT, so the fallback path still gets
-// text-formatted output with the file:line prefix.
+// What was actually installed. `emit()` branches on this, not on LOG_OUTPUT.
+// With fail-fast journald, the only way ACTIVE_BACKEND stays OUTPUT_STDERR
+// after --log-systemd is if try_init() failed because another subscriber was
+// already installed (shouldn't happen with the Once guard, but defensive).
 static ACTIVE_BACKEND: AtomicUsize = AtomicUsize::new(OUTPUT_STDERR);
 
 // Timing state for the `debug` format preset.
@@ -61,6 +62,10 @@ fn install_subscriber() {
     SUBSCRIBER.call_once(|| {
         let output = LOG_OUTPUT.load(Ordering::SeqCst);
         if output == OUTPUT_JOURNALD {
+            // aircrab_set_log_systemd() already verified journald is available
+            // and would have exited if not. Re-check here in case the socket
+            // disappeared between then and now -- either way, fail fast rather
+            // than silently degrading to stderr.
             match tracing_journald::Layer::new() {
                 Ok(layer) => {
                     // No prefix on custom fields: code_file/code_line from the
@@ -70,15 +75,9 @@ fn install_subscriber() {
                         ACTIVE_BACKEND.store(OUTPUT_JOURNALD, Ordering::SeqCst);
                     }
                 }
-                Err(_) => {
-                    // journald not available (e.g. not running under systemd):
-                    // fall back to stderr so logging still works.
-                    let _ = tracing_subscriber::fmt()
-                        .with_writer(std::io::stderr)
-                        .with_ansi(false)
-                        .with_max_level(tracing::Level::TRACE)
-                        .event_format(AircrabFormat)
-                        .try_init();
+                Err(e) => {
+                    eprintln!("fatal: --log-systemd requested but journald is unavailable: {e}");
+                    std::process::exit(1);
                 }
             }
         } else {
@@ -270,7 +269,11 @@ pub unsafe extern "C" fn aircrab_set_log_format(name: *const c_char) -> c_int {
 
 /// Select the journald output backend (tracing-journald Layer instead of the
 /// stderr fmt layer). Must be called before the first log emit; the backend
-/// is fixed when the subscriber is installed. After install this is a no-op.
+/// is fixed when the subscriber is installed.
+///
+/// Fail-fast: if journald is not available (e.g. not running under systemd),
+/// print an error to stderr and exit(1) immediately. Silently falling back to
+/// stderr would mask a misconfiguration.
 ///
 /// When active, `emit()` passes the C source location as structured tracing
 /// fields (`code_file`/`code_line` -> journald `CODE_FILE`/`CODE_LINE`)
@@ -278,6 +281,12 @@ pub unsafe extern "C" fn aircrab_set_log_format(name: *const c_char) -> c_int {
 /// is ignored on this backend -- journald entries are always structured.
 #[unsafe(no_mangle)]
 pub extern "C" fn aircrab_set_log_systemd() {
+    if let Err(e) = tracing_journald::Layer::new() {
+        eprintln!("fatal: --log-systemd requested but journald is unavailable: {e}");
+        eprintln!("hint: is this process running under systemd? Check that the");
+        eprintln!("      journald socket exists at /run/systemd/journal/socket.");
+        std::process::exit(1);
+    }
     LOG_OUTPUT.store(OUTPUT_JOURNALD, Ordering::SeqCst);
 }
 
