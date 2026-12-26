@@ -48,4 +48,9 @@ void aircrab_send_awakening_announcement_sequence(uint64_t clock_id, const char 
 void aircrab_handle_control_port_messages(char *buf, ssize_t recv_len, uint64_t reception_time,
                                           client_record *clients);
 
+/* logging.rs: runtime log format preset and journald backend selection */
+int aircrab_set_log_format(const char *name);
+void aircrab_set_log_systemd(void);
+void aircrab_init_logging(void);
+
 #endif

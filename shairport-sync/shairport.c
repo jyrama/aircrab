@@ -409,6 +409,11 @@ void usage(char *progname) {
     printf("    --log-to-syslog         Send debug and statistics information through syslog\n");
     printf("                            If used, this should be the first command line argument.\n");
     printf("    -u, --use-stderr        [Deprecated] This setting is not needed -- stderr is now used by default and syslog is selected using --log-to-syslog.\n");
+    printf("    --log-format=FORMAT     Log format preset: \"full\" (default), \"journald\" (message only),\n");
+    printf("                            \"syslog\" (level + message), \"compact\" (level + file:line),\n");
+    printf("                            \"debug\" (elapsed/relative time + file:line + level).\n");
+    printf("    --log-systemd           Log to systemd journald instead of stderr, with full\n");
+    printf("                            structured metadata (level, target, file, line, ...).\n");
     printf("\n");
     mdns_ls_backends();
     printf("\n");
@@ -444,6 +449,11 @@ int parse_options(int argc, char **argv) {
   if (should_exit != 0) {
     exit(rc);
   }
+  // CLI parsing is done -- explicitly install the logging subscriber now so
+  // the backend (stderr vs journald) reflects --log-systemd before any log
+  // output. Config-file log_format still applies live; config-file
+  // log_systemd cannot change the already-installed backend.
+  aircrab_init_logging();
   char *raw_service_name = aircrab_cli_raw_name;
 #ifdef CONFIG_AIRPLAY_2
   char *cli_nqptp_shared_memory_interface_name = NULL;
@@ -815,6 +825,32 @@ int parse_options(int argc, char **argv) {
         else
           die("Invalid diagnostics log_show_time_since_last_message option choice \"%s\". It "
               "should be \"yes\" or \"no\"",
+              str);
+      }
+
+      /* Get the log format preset. */
+      if (config_lookup_string(config.cfg, "diagnostics.log_format", &str)) {
+        if (aircrab_set_log_format(str) != 0)
+          die("Invalid diagnostics log_format option choice \"%s\". It should be one of: "
+              "\"full\", \"journald\", \"syslog\", \"compact\", \"debug\"",
+              str);
+      }
+
+      /* Get the log to journald setting. The logging backend is fixed when
+         aircrab_init_logging() runs (right after CLI parsing, before config
+         file loading), so this setting cannot change the backend -- it can
+         only confirm what the CLI already selected. Use --log-systemd on the
+         command line to select the journald backend. */
+      if (config_lookup_string(config.cfg, "diagnostics.log_systemd", &str)) {
+        if (strcasecmp(str, "no") == 0) {
+          // default: stderr
+        } else if (strcasecmp(str, "yes") == 0) {
+          warn("diagnostics.log_systemd in the config file cannot select the journald backend -- "
+               "the logging subscriber is installed before the config file is read. Use "
+               "--log-systemd on the command line instead.");
+        } else
+          die("Invalid diagnostics log_systemd option choice \"%s\". It should be \"yes\" or "
+              "\"no\"",
               str);
       }
 

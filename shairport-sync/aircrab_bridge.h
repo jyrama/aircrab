@@ -13,4 +13,12 @@ extern int aircrab_cli_port;
 extern int aircrab_cli_port_set;
 extern char *aircrab_cli_output;
 
+/* Logging seam (from libaircrab_util.a): runtime log format preset and
+   journald backend selection. */
+int aircrab_set_log_format(const char *name);
+void aircrab_set_log_systemd(void);
+/* Explicitly install the logging subscriber. Call once after CLI parsing
+   and before any log output, so the backend reflects CLI settings. */
+void aircrab_init_logging(void);
+
 #endif

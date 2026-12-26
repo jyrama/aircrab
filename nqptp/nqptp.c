@@ -19,6 +19,9 @@
 #include "nqptp.h"
 #include "config.h"
 #include "debug.h"
+#ifdef AIRCRAB_RUST_SEAM
+#include "aircrab_util_seam.h"
+#endif
 #include "general-utilities.h"
 #include "nqptp-clock-sources.h"
 #include "nqptp-message-handlers.h"
@@ -163,6 +166,10 @@ int main(int argc, char **argv) {
                         "    -vvv   very verbose log,\n"
                         "    --ptp-ports=E,G   listen on UDP ports E (event) and G (general)\n"
                         "                      instead of the default 319 and 320,\n"
+#ifdef AIRCRAB_RUST_SEAM
+                        "    --log-format=FMT  log format preset: full, journald, syslog, compact, debug,\n"
+                        "    --log-systemd     log to systemd journald instead of stderr,\n"
+#endif
                         "    -h     this help text.\n");
         exit(EXIT_SUCCESS);
       } else if (strncmp(argv[i], "--ptp-ports=", 12) == 0) {
@@ -175,12 +182,28 @@ int main(int argc, char **argv) {
         }
         ptp_event_port = (uint16_t)e;
         ptp_general_port = (uint16_t)g;
+#ifdef AIRCRAB_RUST_SEAM
+      } else if (strncmp(argv[i], "--log-format=", 13) == 0) {
+        if (aircrab_set_log_format(argv[i] + 13) != 0) {
+          fprintf(stderr, "%s -- invalid --log-format value \"%s\" (want full, journald, syslog, compact, debug).\n",
+                  argv[0], argv[i] + 13);
+          exit(EXIT_FAILURE);
+        }
+      } else if (strcmp(argv[i], "--log-systemd") == 0) {
+        aircrab_set_log_systemd();
+#endif
       } else {
         fprintf(stdout, "%s -- unknown option. Program terminated.\n", argv[0]);
         exit(EXIT_FAILURE);
       }
     }
   }
+
+#ifdef AIRCRAB_RUST_SEAM
+  // Argument parsing is done -- explicitly install the logging subscriber
+  // so the backend reflects --log-systemd before any log output.
+  aircrab_init_logging();
+#endif
 
   debug_init(debug_level, 0, 1, 1);
 

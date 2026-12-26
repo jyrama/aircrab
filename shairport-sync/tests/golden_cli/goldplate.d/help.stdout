@@ -43,6 +43,11 @@ Options:
     --log-to-syslog         Send debug and statistics information through syslog
                             If used, this should be the first command line argument.
     -u, --use-stderr        [Deprecated] This setting is not needed -- stderr is now used by default and syslog is selected using --log-to-syslog.
+    --log-format=FORMAT     Log format preset: "full" (default), "journald" (message only),
+                            "syslog" (level + message), "compact" (level + file:line),
+                            "debug" (elapsed/relative time + file:line + level).
+    --log-systemd           Log to systemd journald instead of stderr, with full
+                            structured metadata (level, target, file, line, ...).
 
 Available mDNS backends: 
     external-avahi
