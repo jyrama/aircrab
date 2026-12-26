@@ -53,9 +53,13 @@ Rule of thumb: **capture goldens once on the reference machine, then `check` aft
 Never use `-k`/`--kill` in tests (it would kill the live daemon on the Pi).
 
 ```console
-# nqptp shm/control-port harness
+# nqptp harnesses (needs python3, cargo, cc; first cargo run fetches crates)
 $ python3 nqptp/harness/run.py capture     # first time only
 $ python3 nqptp/harness/run.py check       # after every change
+$ python3 nqptp/harness/run.py util-check  # C-vs-Rust differential harness
+$ python3 nqptp/harness/run.py rust-check  # Rust-seam build + same shm harness
+# util-check also probes dual-stack reception with IPv4/IPv6 loopback datagrams;
+# without an IPv6 loopback address (::1) the IPv6 probe is skipped with a NOTE.
 
 # shairport-sync golden CLI tests (goldplate; what CI enforces). Hermetic: cases run
 # under proot via tests/golden_cli/fakeroot/run.sh -- see gen-goldplate.sh for details.
