@@ -378,9 +378,19 @@ int main(int argc, char **argv) {
 #ifdef AF_INET6
               if (connection_ip_family == AF_INET6) {
                 struct sockaddr_in6 *sa6 = (struct sockaddr_in6 *)&from_sock_addr;
-                sender_addr = &(sa6->sin6_addr);
                 sender_port = ntohs(sa6->sin6_port);
-              }
+                if (IN6_IS_ADDR_V4MAPPED(&sa6->sin6_addr)) {
+                  // Dual-stack socket: an IPv4 sender arrives as a v4-mapped
+                  // IPv6 address. Normalize it to plain IPv4 so the sender
+                  // string matches clock records created from the control
+                  // port's peer list. No-op for v6-only sockets, which never
+                  // see mapped traffic.
+                  connection_ip_family = AF_INET;
+                  sender_addr = &(sa6->sin6_addr.s6_addr[12]);
+                } else {
+                  sender_addr = &(sa6->sin6_addr);
+                }
+              } else
 #endif
               if (connection_ip_family == AF_INET) {
                 struct sockaddr_in *sa4 = (struct sockaddr_in *)&from_sock_addr;

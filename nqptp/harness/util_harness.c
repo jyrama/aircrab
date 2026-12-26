@@ -8,11 +8,15 @@
 #include "debug.h"
 #include "aircrab_util_seam.h"
 
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <netinet/in.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -117,6 +121,72 @@ static void test_self_clock_id(void) {
   check(get_self_clock_id() == aircrab_get_self_clock_id(), "get_self_clock_id");
 }
 
+/* Send a one-byte UDP probe to the loopback address of the given family. */
+static int send_loopback_probe(int family, uint16_t port) {
+  int fd = socket(family, SOCK_DGRAM, 0);
+  if (fd < 0)
+    return -1;
+  struct sockaddr_storage ss;
+  socklen_t slen;
+  memset(&ss, 0, sizeof(ss));
+  if (family == AF_INET) {
+    struct sockaddr_in *sa = (struct sockaddr_in *)&ss;
+    sa->sin_family = AF_INET;
+    sa->sin_port = htons(port);
+    sa->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    slen = sizeof(*sa);
+  } else {
+    struct sockaddr_in6 *sa6 = (struct sockaddr_in6 *)&ss;
+    sa6->sin6_family = AF_INET6;
+    sa6->sin6_port = htons(port);
+    sa6->sin6_addr = in6addr_loopback;
+    slen = sizeof(*sa6);
+  }
+  int rc = sendto(fd, "x", 1, 0, (struct sockaddr *)&ss, slen);
+  close(fd);
+  return rc;
+}
+
+/* Drain every queued datagram on the bundle's sockets. Returns a bitmask of
+   probes seen (bit 0 = IPv4, bit 1 = IPv6) and sets *saw_mapped_v4 when an
+   IPv4 probe arrived as a v4-mapped IPv6 sender on a dual-stack socket. */
+static unsigned int drain_loopback_probes(sockets_open_bundle *b, int *saw_mapped_v4) {
+  unsigned int seen = 0;
+  struct pollfd pfds[MAX_OPEN_SOCKETS];
+  for (unsigned int i = 0; i < b->sockets_open; i++) {
+    pfds[i].fd = b->sockets[i].number;
+    pfds[i].events = POLLIN;
+    pfds[i].revents = 0;
+  }
+  if (poll(pfds, b->sockets_open, 2000) <= 0)
+    return 0;
+  for (unsigned int i = 0; i < b->sockets_open; i++) {
+    if ((pfds[i].revents & POLLIN) == 0)
+      continue;
+    for (;;) {
+      struct sockaddr_storage from;
+      socklen_t fromlen = sizeof(from);
+      char buf[16];
+      ssize_t n = recvfrom(b->sockets[i].number, buf, sizeof(buf), MSG_DONTWAIT,
+                           (struct sockaddr *)&from, &fromlen);
+      if (n < 0)
+        break;
+      if (from.ss_family == AF_INET) {
+        seen |= 1;
+      } else if (from.ss_family == AF_INET6) {
+        struct sockaddr_in6 *sa6 = (struct sockaddr_in6 *)&from;
+        if (IN6_IS_ADDR_V4MAPPED(&sa6->sin6_addr)) {
+          seen |= 1;
+          *saw_mapped_v4 = 1;
+        } else {
+          seen |= 2;
+        }
+      }
+    }
+  }
+  return seen;
+}
+
 static void test_open_sockets_at_port(void) {
   // distinct high ports so the C and Rust calls do not collide
   sockets_open_bundle cb = {0}, rb = {0};
@@ -124,19 +194,49 @@ static void test_open_sockets_at_port(void) {
   aircrab_open_sockets_at_port(NULL, 56012, &rb);
   char what[128];
   snprintf(what, sizeof(what), "open_sockets_at_port opened some sockets");
-  // Whitelisted divergence: the Rust port no longer sets IPV6_V6ONLY, so on
-  // dual-stack systems the v4 wildcard bind can be skipped (EADDRINUSE behind
-  // the v6 dual-stack bind) and Rust opens fewer sockets than the C reference.
-  check(cb.sockets_open > 0 && rb.sockets_open > 0 && rb.sockets_open <= cb.sockets_open, what);
-  unsigned int n = cb.sockets_open < rb.sockets_open ? cb.sockets_open : rb.sockets_open;
-  for (unsigned int i = 0; i < n; i++) {
-    snprintf(what, sizeof(what), "socket %u family", i);
-    check(cb.sockets[i].family == rb.sockets[i].family, what);
-    snprintf(what, sizeof(what), "socket %u fd valid", i);
-    check(cb.sockets[i].number >= 0 && rb.sockets[i].number >= 0, what);
+  check(cb.sockets_open > 0 && rb.sockets_open > 0, what);
+  for (unsigned int i = 0; i < rb.sockets_open; i++) {
+    snprintf(what, sizeof(what), "rust socket %u fd valid", i);
+    check(rb.sockets[i].number >= 0, what);
+    snprintf(what, sizeof(what), "rust socket %u port recorded", i);
+    check(rb.sockets[i].port == 56012, what);
   }
-  snprintf(what, sizeof(what), "socket port recorded");
-  check(cb.sockets[0].port == 56011 && rb.sockets[0].port == 56012, what);
+  snprintf(what, sizeof(what), "c socket port recorded");
+  check(cb.sockets[0].port == 56011, what);
+
+  // Whitelisted divergence: the C reference sets IPV6_V6ONLY and keeps
+  // separate v4 and v6 wildcard sockets; the Rust port binds a single
+  // dual-stack v6 wildcard socket first (the v4 bind then fails with
+  // EADDRINUSE) and falls back to v4 only when IPv6 is unavailable. Socket
+  // counts and family lists differ by design; what must hold is that both
+  // families stay reachable on the Rust bundle.
+  check(rb.sockets_open <= cb.sockets_open, "rust opens no more sockets than C");
+
+  int have_v6 = 0, have_v4 = 0;
+  for (unsigned int i = 0; i < rb.sockets_open; i++) {
+    if (rb.sockets[i].family == AF_INET6)
+      have_v6 = 1;
+    if (rb.sockets[i].family == AF_INET)
+      have_v4 = 1;
+  }
+
+  // Functional dual-stack probe: IPv4 and IPv6 datagrams to the Rust port
+  // must both be received across the Rust bundle.
+  int saw_mapped_v4 = 0;
+  check(send_loopback_probe(AF_INET, 56012) == 1, "ipv4 probe sent");
+  int v6_probe_sent = have_v6 && send_loopback_probe(AF_INET6, 56012) == 1;
+  if (have_v6 && !v6_probe_sent)
+    printf("NOTE  no ipv6 loopback address in this environment; skipping ipv6 probe reception check\n");
+  unsigned int seen = drain_loopback_probes(&rb, &saw_mapped_v4);
+  check((seen & 1) != 0, "ipv4 probe received on rust bundle");
+  if (v6_probe_sent)
+    check((seen & 2) != 0, "ipv6 probe received on rust bundle");
+
+  // When IPv4 is served solely by the dual-stack v6 socket, the v4 probe must
+  // have arrived v4-mapped -- the contract the nqptp.c receive-path
+  // normalization relies on.
+  if (have_v6 && !have_v4)
+    check(saw_mapped_v4, "ipv4 probe arrived v4-mapped on the dual-stack socket");
 }
 
 static void test_debug_print_buffer_smoke(void) {

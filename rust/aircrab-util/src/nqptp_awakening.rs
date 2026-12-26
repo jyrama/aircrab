@@ -2,7 +2,7 @@
 //! an extern "C" seam. Packed PTP structs mirror nqptp-ptp-definitions.h.
 
 use std::ffi::{CStr, c_char, c_int};
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::{SocketAddr, SocketAddrV6, ToSocketAddrs};
 use std::time::Duration;
 
 use rustix::fd::BorrowedFd;
@@ -101,20 +101,25 @@ pub fn send_awakening_announcement_sequence(
     }
     msg.announce.time_source = 160;
 
-    let mut s = 0;
-    for socket in &sockets_open_stuff.sockets[..sockets_open_stuff.sockets_open as usize] {
-        if socket.port == ptp_general_port && socket.family == ip_family {
-            s = socket.number;
-        }
-    }
-    if s == 0 {
+    // Pick a socket for the general port. Prefer the peer's own family (the C
+    // original's behavior), but fall back to any socket on the port: the
+    // wildcard bind is a single dual-stack AF_INET6 socket that serves both
+    // families, so an IPv4 peer may only have an AF_INET6 socket available.
+    let sockets = &sockets_open_stuff.sockets[..sockets_open_stuff.sockets_open as usize];
+    let exact = sockets
+        .iter()
+        .rfind(|s| s.port == ptp_general_port && s.family == ip_family);
+    let any = sockets.iter().rfind(|s| s.port == ptp_general_port);
+    let Some(socket) = exact.or(any) else {
         tracing::debug!(
             "sending socket not found for clock {clock_id:x} at {}, family {}.",
             clock_ip.to_string_lossy(),
             family_name(ip_family)
         );
         return;
-    }
+    };
+    let s = socket.number;
+    let s_family = socket.family;
 
     let Some(addr) = (clock_ip.to_string_lossy().as_ref(), ptp_general_port)
         .to_socket_addrs()
@@ -125,7 +130,19 @@ pub fn send_awakening_announcement_sequence(
         return;
     };
     let addr = match addr {
+        // A dual-stack AF_INET6 socket sends to IPv4 destinations as
+        // v4-mapped IPv6 addresses.
+        SocketAddr::V4(a) if s_family == AF_INET6 => {
+            SocketAddrAny::from(SocketAddrV6::new(a.ip().to_ipv6_mapped(), a.port(), 0, 0))
+        }
         SocketAddr::V4(a) => SocketAddrAny::from(a),
+        SocketAddr::V6(_) if s_family == AF_INET => {
+            tracing::debug!(
+                "cannot reach IPv6 clock {} via an IPv4 socket.",
+                clock_ip.to_string_lossy()
+            );
+            return;
+        }
         SocketAddr::V6(a) => SocketAddrAny::from(a),
     };
     unsafe {

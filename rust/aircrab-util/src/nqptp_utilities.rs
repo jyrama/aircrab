@@ -104,27 +104,32 @@ unsafe extern "C" {
 /// identical since only successful sockets are recorded).
 fn try_open_one(addr: SocketAddr) -> Option<c_int> {
     let sock = UdpSocket::bind(addr).ok()?;
-    // Dual-stack change made during the stdlib conversion: the C original set
-    // IPV6_V6ONLY on v6 sockets; we no longer do (rustix still offers it as
-    // rustix::net::sockopt::set_ipv6_v6only if a v6-only socket is ever needed).
+    // No IPV6_V6ONLY anywhere: a v6 socket keeps the Linux default (dual-stack),
+    // so one wildcard v6 socket receives native IPv6 and v4-mapped IPv4 traffic.
     sock.set_nonblocking(true).ok()?;
     let fd = sock.as_raw_fd();
     std::mem::forget(sock);
     Some(fd)
 }
 
-/// C: `open_sockets_at_port`. Opens UDP sockets (IPv6 and IPv4) bound to `port`
-/// and records them in `bundle`. Resolution uses the stdlib
-/// (`ToSocketAddrs`); the wildcard case binds the v4 and v6 unspecified
-/// addresses directly, in that order like `getaddrinfo(AI_PASSIVE, AF_UNSPEC)`
-/// on Linux. Without `IPV6_V6ONLY` only one of the two wildcard binds succeeds,
-/// so the v4 socket is the one kept.
+/// C: `open_sockets_at_port`. Opens UDP sockets bound to `port` and records
+/// them in `bundle`. Resolution uses the stdlib (`ToSocketAddrs`).
+///
+/// Deliberate divergence from the C original (which sets `IPV6_V6ONLY` and
+/// keeps separate v4 and v6 sockets): the wildcard case binds the v6
+/// unspecified address first, dual-stack, so a single socket serves both
+/// families — IPv4 senders arrive as v4-mapped IPv6 addresses and are
+/// normalized back to plain IPv4 in the `nqptp.c` receive path. The v4
+/// wildcard bind is attempted second and fails with `EADDRINUSE` behind the
+/// dual-stack bind; it only succeeds when IPv6 is unavailable (or the system
+/// wide `bindv6only` sysctl is set, in which case both sockets are kept and
+/// each family is served natively).
 pub fn open_sockets_at_port(node: Option<&CStr>, port: u16, bundle: &mut SocketsOpenBundle) {
     let addrs: Vec<SocketAddr> = node.map_or_else(
         || {
             vec![
-                SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
                 SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port),
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port),
             ]
         },
         |n| {
