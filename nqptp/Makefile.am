@@ -6,7 +6,7 @@ bin_PROGRAMS = nqptp
 nqptp_SOURCES = nqptp.c nqptp-message-handlers.c nqptp_goodbye_shim.c nqptp_awakening_shim.c nqptp_control_port_shim.c general_utilities_shim.c nqptp_utilities_shim.c nqptp_clock_sources_shim.c
 man_MANS = nqptp.8
 
-AM_CFLAGS = -fno-common -Wall -Wextra -pthread --include=config.h
+AM_CFLAGS = -fno-common -Wall -Wextra -pthread -DAIRCRAB_RUST_SEAM --include=config.h
 
 # aircrab Rust seam, built with cargo from the monorepo rust/ workspace
 RUST_WORKSPACE = $(top_srcdir)/../rust

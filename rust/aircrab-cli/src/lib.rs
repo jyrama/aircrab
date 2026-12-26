@@ -1,4 +1,5 @@
 use std::ffi::{CStr, CString};
+use std::io::Write;
 use std::os::raw::{c_char, c_int};
 
 use clap::{ArgAction, Parser};
@@ -31,6 +32,12 @@ struct Cli {
     /// Kill the running daemon and exit
     #[arg(short = 'k', long = "kill", action = ArgAction::SetTrue)]
     kill: bool,
+    /// Log format preset: full, journald, syslog, compact, debug
+    #[arg(long = "log-format", value_name = "FORMAT")]
+    log_format: Option<String>,
+    /// Log to systemd journald instead of stderr
+    #[arg(long = "log-systemd", action = ArgAction::SetTrue)]
+    log_systemd: bool,
 }
 
 unsafe extern "C" {
@@ -41,6 +48,8 @@ unsafe extern "C" {
     fn aircrab_add_verbose();
     fn aircrab_set_display_config();
     fn aircrab_set_kill();
+    fn aircrab_set_log_format(s: *const c_char) -> c_int;
+    fn aircrab_set_log_systemd();
 }
 
 fn to_c(s: &str) -> CString {
@@ -103,6 +112,20 @@ pub unsafe extern "C" fn aircrab_parse_options(
             }
             if cli.kill {
                 unsafe { aircrab_set_kill() };
+            }
+            if cli.log_systemd {
+                unsafe { aircrab_set_log_systemd() };
+            }
+            if let Some(f) = &cli.log_format {
+                let cstr = to_c(f);
+                if unsafe { aircrab_set_log_format(cstr.as_ptr()) } != 0 {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "Invalid --log-format \"{f}\". Expected one of: full, journald, syslog, compact, debug."
+                    );
+                    unsafe { *should_exit = 1 };
+                    return 1;
+                }
             }
             0
         }

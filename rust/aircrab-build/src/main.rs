@@ -93,6 +93,7 @@ fn cc(nqptp: &Path, out: &Path, binary: &str, utilities_src: &Path, clock_source
         cmd.arg(nqptp.join("debug.c"));
     }
     if link_rust {
+        cmd.arg("-DAIRCRAB_RUST_SEAM");
         cmd.arg(util_staticlib());
         cmd.arg("-lpthread").arg("-ldl").arg("-lm");
     }

@@ -409,6 +409,11 @@ void usage(char *progname) {
     printf("    --log-to-syslog         Send debug and statistics information through syslog\n");
     printf("                            If used, this should be the first command line argument.\n");
     printf("    -u, --use-stderr        [Deprecated] This setting is not needed -- stderr is now used by default and syslog is selected using --log-to-syslog.\n");
+    printf("    --log-format=FORMAT     Log format preset: \"full\" (default), \"journald\" (message only),\n");
+    printf("                            \"syslog\" (level + message), \"compact\" (level + file:line),\n");
+    printf("                            \"debug\" (elapsed/relative time + file:line + level).\n");
+    printf("    --log-systemd           Log to systemd journald instead of stderr, with full\n");
+    printf("                            structured metadata (level, target, file, line, ...).\n");
     printf("\n");
     mdns_ls_backends();
     printf("\n");
@@ -815,6 +820,26 @@ int parse_options(int argc, char **argv) {
         else
           die("Invalid diagnostics log_show_time_since_last_message option choice \"%s\". It "
               "should be \"yes\" or \"no\"",
+              str);
+      }
+
+      /* Get the log format preset. */
+      if (config_lookup_string(config.cfg, "diagnostics.log_format", &str)) {
+        if (aircrab_set_log_format(str) != 0)
+          die("Invalid diagnostics log_format option choice \"%s\". It should be one of: "
+              "\"full\", \"journald\", \"syslog\", \"compact\", \"debug\"",
+              str);
+      }
+
+      /* Get the log to journald setting. */
+      if (config_lookup_string(config.cfg, "diagnostics.log_systemd", &str)) {
+        if (strcasecmp(str, "no") == 0) {
+          // default: stderr
+        } else if (strcasecmp(str, "yes") == 0) {
+          aircrab_set_log_systemd();
+        } else
+          die("Invalid diagnostics log_systemd option choice \"%s\". It should be \"yes\" or "
+              "\"no\"",
               str);
       }
 

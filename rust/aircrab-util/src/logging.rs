@@ -6,12 +6,23 @@
 //! Rust 1.99): the `VaList` is forwarded to `vsnprintf` for formatting, then the
 //! message goes out through tracing. Once call sites are native Rust they
 //! can use the tracing macros directly.
+//!
+//! Log output is configurable at runtime via two atomics:
+//! - `LOG_FORMAT` selects a format preset (full / journald / syslog / compact / debug)
+//! - `LOG_OUTPUT` selects the backend (stderr via fmt layer, or journald via
+//!   tracing-journald). The backend is fixed at subscriber-install time (first
+//!   emit); the format preset is read on every event and can change live.
 
 use std::ffi::{CStr, VaList, c_char, c_int};
+use std::fmt;
 use std::sync::Once;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 
 use tracing::{debug, error, info, warn};
+use tracing_subscriber::fmt::time::FormatTime;
+use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields};
+use tracing_subscriber::prelude::*;
+use tracing_subscriber::registry::LookupSpan;
 
 unsafe extern "C" {
     fn vsnprintf(s: *mut c_char, n: usize, format: *const c_char, ap: VaList<'_>) -> c_int;
@@ -20,13 +31,51 @@ unsafe extern "C" {
 static DEBUG_LEVEL: AtomicI32 = AtomicI32::new(0);
 static SUBSCRIBER: Once = Once::new();
 
+// Log format presets (LOG_FORMAT).
+const FORMAT_FULL: usize = 0; // TIMESTAMP LEVEL target: file:line msg
+const FORMAT_JOURNALD: usize = 1; // msg only (journald adds ts/host/pid)
+const FORMAT_SYSLOG: usize = 2; // LEVEL: msg
+const FORMAT_COMPACT: usize = 3; // LEVEL file:line: msg
+const FORMAT_DEBUG: usize = 4; // ELAPSED RELATIVE file:line LEVEL: msg
+
+// Log output backends (LOG_OUTPUT). Fixed at subscriber-install time.
+const OUTPUT_STDERR: usize = 0;
+const OUTPUT_JOURNALD: usize = 1;
+
+static LOG_FORMAT: AtomicUsize = AtomicUsize::new(FORMAT_FULL);
+static LOG_OUTPUT: AtomicUsize = AtomicUsize::new(OUTPUT_STDERR);
+
+// Timing state for the `debug` format preset.
+static NS_TIME_AT_STARTUP: AtomicU64 = AtomicU64::new(0);
+static NS_TIME_AT_LAST_MESSAGE: AtomicU64 = AtomicU64::new(0);
+
 fn install_subscriber() {
     SUBSCRIBER.call_once(|| {
-        let _ = tracing_subscriber::fmt()
-            .with_writer(std::io::stderr)
-            .with_ansi(false)
-            .with_max_level(tracing::Level::TRACE)
-            .try_init();
+        let output = LOG_OUTPUT.load(Ordering::SeqCst);
+        if output == OUTPUT_JOURNALD {
+            match tracing_journald::Layer::new() {
+                Ok(layer) => {
+                    let _ = tracing_subscriber::registry().with(layer).try_init();
+                }
+                Err(_) => {
+                    // journald not available (e.g. not running under systemd):
+                    // fall back to stderr so logging still works.
+                    let _ = tracing_subscriber::fmt()
+                        .with_writer(std::io::stderr)
+                        .with_ansi(false)
+                        .with_max_level(tracing::Level::TRACE)
+                        .event_format(AircrabFormat)
+                        .try_init();
+                }
+            }
+        } else {
+            let _ = tracing_subscriber::fmt()
+                .with_writer(std::io::stderr)
+                .with_ansi(false)
+                .with_max_level(tracing::Level::TRACE)
+                .event_format(AircrabFormat)
+                .try_init();
+        }
     });
 }
 
@@ -57,6 +106,16 @@ unsafe fn format_message(format: *const c_char, args: VaList<'_>) -> String {
     String::from_utf8_lossy(&buf[..end]).into_owned()
 }
 
+/// Map the C `kind` byte to a level label for the presets that print one.
+const fn kind_level_label(kind: u8) -> &'static str {
+    match kind {
+        0 => "ERROR",
+        1 => "WARN",
+        2 => "INFO",
+        _ => "DEBUG",
+    }
+}
+
 fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text: String) {
     // Lazy install: a C tree that keeps its own debug_init must not leave us
     // without a subscriber.
@@ -65,18 +124,45 @@ fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text
     if kind == 3 && !debug_visible(level, debuglev) {
         return;
     }
+    let format = LOG_FORMAT.load(Ordering::SeqCst);
     let file = c_str(filename);
-    let text = if file.is_empty() {
-        text
-    } else {
-        format!("{file}:{linenumber} {text}")
+
+    // The C-side prefix (file:line and, for `debug`, the level label) is
+    // constructed here because the C source location is not visible to the
+    // tracing subscriber -- it only sees logging.rs as the callsite.
+    let text = match format {
+        FORMAT_JOURNALD | FORMAT_SYSLOG => text,
+        FORMAT_COMPACT => {
+            if file.is_empty() {
+                text
+            } else {
+                format!("{file}:{linenumber}: {text}")
+            }
+        }
+        FORMAT_DEBUG => {
+            let label = kind_level_label(kind);
+            if file.is_empty() {
+                format!("{label}: {text}")
+            } else {
+                format!("{file}:{linenumber} {label}: {text}")
+            }
+        }
+        _ => {
+            // FORMAT_FULL
+            if file.is_empty() {
+                text
+            } else {
+                format!("{file}:{linenumber} {text}")
+            }
+        }
     };
+
     match kind {
         0 => {
             error!("fatal error: {text}");
             std::process::exit(1);
         }
-        1 => warn!("warning: {text}"),
+        1 => warn!("{text}"),
         2 => info!("{text}"),
         _ => debug!("{text}"),
     }
@@ -101,6 +187,9 @@ pub extern "C" fn debug_init(
     _show_file_and_line: c_int,
 ) {
     install_subscriber();
+    let now = get_absolute_time_in_ns();
+    NS_TIME_AT_STARTUP.store(now, Ordering::SeqCst);
+    NS_TIME_AT_LAST_MESSAGE.store(now, Ordering::SeqCst);
     DEBUG_LEVEL.store(level, Ordering::SeqCst);
 }
 
@@ -114,6 +203,35 @@ pub extern "C" fn debug_level() -> c_int {
 #[unsafe(no_mangle)]
 pub extern "C" fn aircrab_set_debug_level(level: c_int) {
     DEBUG_LEVEL.store(level, Ordering::SeqCst);
+}
+
+/// Set the log format preset from a C string. Accepted values:
+/// "full", "journald", "syslog", "compact", "debug".
+/// Returns 0 on success, -1 on unknown value.
+///
+/// # Safety
+/// `name` must be a valid null-terminated C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aircrab_set_log_format(name: *const c_char) -> c_int {
+    let s = c_str(name);
+    let fmt = match s.as_str() {
+        "full" => FORMAT_FULL,
+        "journald" => FORMAT_JOURNALD,
+        "syslog" => FORMAT_SYSLOG,
+        "compact" => FORMAT_COMPACT,
+        "debug" => FORMAT_DEBUG,
+        _ => return -1,
+    };
+    LOG_FORMAT.store(fmt, Ordering::SeqCst);
+    0
+}
+
+/// Select the journald output backend (tracing-journald Layer instead of the
+/// stderr fmt layer). Must be called before the first log emit; the backend
+/// is fixed when the subscriber is installed. After install this is a no-op.
+#[unsafe(no_mangle)]
+pub extern "C" fn aircrab_set_log_systemd() {
+    LOG_OUTPUT.store(OUTPUT_JOURNALD, Ordering::SeqCst);
 }
 
 #[unsafe(no_mangle)]
@@ -156,6 +274,73 @@ pub unsafe extern "C" fn _debug(filename: *const c_char, linenumber: c_int, leve
     emit(3, filename, linenumber, level, text);
 }
 
+/// Collects the formatted message out of a tracing event's fields.
+#[derive(Default)]
+struct MessageVisitor(String);
+
+impl tracing::field::Visit for MessageVisitor {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
+}
+
+/// Custom `FormatEvent` that renders the tracing-side prefix according to the
+/// active `LOG_FORMAT` preset. The C-side prefix (`file:line`) is already part
+/// of the message string, constructed in `emit()`.
+struct AircrabFormat;
+
+impl<S, N> FormatEvent<S, N> for AircrabFormat
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+    N: for<'a> FormatFields<'a> + 'static,
+{
+    fn format_event(
+        &self,
+        _ctx: &FmtContext<'_, S, N>,
+        mut writer: tracing_subscriber::fmt::format::Writer<'_>,
+        event: &tracing::Event<'_>,
+    ) -> fmt::Result {
+        let format = LOG_FORMAT.load(Ordering::SeqCst);
+        let meta = event.metadata();
+        let mut visitor = MessageVisitor::default();
+        event.record(&mut visitor);
+        let message = &visitor.0;
+
+        match format {
+            FORMAT_JOURNALD => {
+                write!(writer, "{message}")
+            }
+            FORMAT_SYSLOG => {
+                write!(writer, "{}: {}", meta.level(), message)
+            }
+            FORMAT_COMPACT => {
+                write!(writer, "{} {}", meta.level(), message)
+            }
+            FORMAT_DEBUG => {
+                let now = get_absolute_time_in_ns();
+                let startup = NS_TIME_AT_STARTUP.load(Ordering::SeqCst);
+                let last = NS_TIME_AT_LAST_MESSAGE.swap(now, Ordering::SeqCst);
+                // Same u64->f64 cast as the C original (1.0 * ns / 1e9); the
+                // precision loss is acceptable for human-readable timings.
+                #[allow(clippy::cast_precision_loss)]
+                let elapsed = now.wrapping_sub(startup) as f64 / 1e9;
+                #[allow(clippy::cast_precision_loss)]
+                let relative = now.wrapping_sub(last) as f64 / 1e9;
+                write!(writer, "{elapsed:20.9} {relative:20.9} {message}")
+            }
+            _ => {
+                // FORMAT_FULL: RFC3339 timestamp, level, target -- same shape
+                // as tracing-subscriber's default.
+                use tracing_subscriber::fmt::time::SystemTime;
+                SystemTime.format_time(&mut writer)?;
+                write!(writer, " {} {}: {}", meta.level(), meta.target(), message)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,6 +367,23 @@ mod tests {
         let t = get_absolute_time_in_ns();
         // CLOCK_REALTIME: well past 2020-01-01 in ns
         assert!(t > 1_577_836_800_000_000_000);
+    }
+
+    #[test]
+    fn log_format_accepts_known_presets() {
+        unsafe {
+            assert_eq!(aircrab_set_log_format(c"full".as_ptr()), 0);
+            assert_eq!(LOG_FORMAT.load(Ordering::SeqCst), FORMAT_FULL);
+            assert_eq!(aircrab_set_log_format(c"journald".as_ptr()), 0);
+            assert_eq!(LOG_FORMAT.load(Ordering::SeqCst), FORMAT_JOURNALD);
+            assert_eq!(aircrab_set_log_format(c"syslog".as_ptr()), 0);
+            assert_eq!(LOG_FORMAT.load(Ordering::SeqCst), FORMAT_SYSLOG);
+            assert_eq!(aircrab_set_log_format(c"compact".as_ptr()), 0);
+            assert_eq!(LOG_FORMAT.load(Ordering::SeqCst), FORMAT_COMPACT);
+            assert_eq!(aircrab_set_log_format(c"debug".as_ptr()), 0);
+            assert_eq!(LOG_FORMAT.load(Ordering::SeqCst), FORMAT_DEBUG);
+            assert_eq!(aircrab_set_log_format(c"bogus".as_ptr()), -1);
+        }
     }
 
     #[test]
