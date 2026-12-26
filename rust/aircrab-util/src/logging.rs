@@ -129,13 +129,16 @@ const fn kind_level_label(kind: u8) -> &'static str {
 }
 
 fn emit(kind: u8, filename: *const c_char, linenumber: c_int, level: c_int, text: String) {
-    // Lazy install: a C tree that keeps its own debug_init must not leave us
-    // without a subscriber.
-    install_subscriber();
+    // Filter BEFORE installing the subscriber: a filtered-out debug message
+    // early in startup (e.g. shairport-sync's debug(1, ...) before
+    // parse_options) must not trigger subscriber installation with the
+    // default stderr backend, because --log-systemd is processed later.
     let debuglev = DEBUG_LEVEL.load(Ordering::SeqCst);
     if kind == 3 && !debug_visible(level, debuglev) {
         return;
     }
+    // Lazy install on the first message that actually passes the filter.
+    install_subscriber();
     let file = c_str(filename);
 
     // Journald backend: structured logging. The C source location goes as
